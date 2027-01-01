@@ -45,6 +45,13 @@ public final class Config {
      * keys, and nobody further on ever sees them. Off is for composing here.
      */
     public boolean keysBeforeIme = true;
+    /**
+     * Send which key was pressed on a US keyboard rather than the character this
+     * device makes of it, and the lock keys too. For a far end whose keyboard is
+     * positions rather than characters, which has been told it is a US one: the
+     * host turns it off for any other.
+     */
+    public boolean keyPositions = true;
 
     // ---- the pointer events that go out --------------------------------------
 
@@ -105,6 +112,7 @@ public final class Config {
         naturalScrolling = o.naturalScrolling;
         keyboardCapture = o.keyboardCapture;
         keysBeforeIme = o.keysBeforeIme;
+        keyPositions = o.keyPositions;
         coalescePointerEvents = o.coalescePointerEvents;
         dedupePointerEvents = o.dedupePointerEvents;
         panMarginInsets = o.panMarginInsets;

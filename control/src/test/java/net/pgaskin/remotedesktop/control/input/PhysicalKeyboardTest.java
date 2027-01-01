@@ -63,11 +63,20 @@ public class PhysicalKeyboardTest {
 
     /** What the far end was told, as {@code key down a} / {@code key up a}. */
     private static Harness kb() {
-        return new Harness().reset();
+        final Harness h = new Harness().reset();
+        h.cfg.keyPositions = false;
+        return h;
+    }
+
+    /** The same, for a far end whose keyboard is positions. */
+    private static Harness raw() {
+        final Harness h = new Harness().reset();
+        h.cfg.keyPositions = true;
+        return h;
     }
 
     private static void down(Harness h, int keyCode, int meta) {
-        h.physicalKeys.keyDown(keyCode, meta, 0, US);
+        h.physicalKeys.keyDown(keyCode, 0, meta, 0, US);
     }
 
     private static void up(Harness h, int keyCode) {
@@ -143,7 +152,7 @@ public class PhysicalKeyboardTest {
     public void capsLockIsAppliedHereAndNeverForwarded() {
         final Harness h = kb();
         // The key itself is refused...
-        assertFalse(h.physicalKeys.keyDown(CAPS_LOCK, 0, 0, US));
+        assertFalse(h.physicalKeys.keyDown(CAPS_LOCK, 0, 0, 0, US));
         // ...and the state it leaves behind is what chooses the character.
         tap(h, A, M_CAPS);
         assertEquals(List.of("key down A", "key up A"), h.keys);
@@ -227,7 +236,7 @@ public class PhysicalKeyboardTest {
         final PhysicalKeyboard.CharMap intl = (keyCode, metaState) ->
                 keyCode == 68 ? 0x80000000 | 0x0301 : 0;   // GRAVE, as acute
         final Harness h = kb();
-        h.physicalKeys.keyDown(68, 0, 0, intl);
+        h.physicalKeys.keyDown(68, 0, 0, 0, intl);
         h.physicalKeys.keyUp(68);
         assertEquals(List.of("key down 0xfe51", "key up 0xfe51"), h.keys);
     }
@@ -236,7 +245,7 @@ public class PhysicalKeyboardTest {
     public void reservedKeysAreRefusedInBothDirections() {
         final Harness h = kb();
         for (int keyCode : new int[]{BACK, VOL_UP, NUM_LOCK}) {
-            assertFalse("down " + keyCode, h.physicalKeys.keyDown(keyCode, 0, 0, US));
+            assertFalse("down " + keyCode, h.physicalKeys.keyDown(keyCode, 0, 0, 0, US));
             assertFalse("up " + keyCode, h.physicalKeys.keyUp(keyCode));
         }
         assertEquals(List.of(), h.keys);
@@ -255,8 +264,8 @@ public class PhysicalKeyboardTest {
     public void aRepeatResendsTheKeysymItWentDownWith() {
         final Harness h = kb();
         down(h, A, 0);
-        h.physicalKeys.keyDown(A, M_SHIFT, 1, US);
-        h.physicalKeys.keyDown(A, M_SHIFT, 2, US);
+        h.physicalKeys.keyDown(A, 0, M_SHIFT, 1, US);
+        h.physicalKeys.keyDown(A, 0, M_SHIFT, 2, US);
         up(h, A);
         assertEquals(List.of("key down a", "key down a", "key down a", "key up a"), h.keys);
         // And nothing is left held at the far end.
@@ -286,8 +295,8 @@ public class PhysicalKeyboardTest {
         // more than one key); releasing one must not let go of the other's.
         final PhysicalKeyboard.CharMap oneCharacter = (keyCode, metaState) -> 'a';
         final Harness h = kb();
-        h.physicalKeys.keyDown(A, 0, 0, oneCharacter);
-        h.physicalKeys.keyDown(B, 0, 0, oneCharacter);
+        h.physicalKeys.keyDown(A, 0, 0, 0, oneCharacter);
+        h.physicalKeys.keyDown(B, 0, 0, 0, oneCharacter);
         assertEquals(2, h.held.size());
         up(h, A);
         assertEquals(1, h.held.size());
@@ -334,5 +343,70 @@ public class PhysicalKeyboardTest {
         // Alt bit back on, because that is what a layout wants to see for AltGr.
         assertEquals(M_ALT | M_ALT_RIGHT,
                 PhysicalKeyboard.charMeta(M_ALT | M_ALT_RIGHT));
+    }
+
+    // ---- positions --------------------------------------------------------
+
+    /** Every character key, by the kernel's number for it. */
+    @Test
+    public void thePositionsAreAUsKeyboards() {
+        final String[] rows = {"1234567890-=", "qwertyuiop[]", "asdfghjkl;'`", "\\zxcvbnm,./"};
+        final int[] first = {2, 16, 30, 43};
+        int keys = 0;
+        for (int row = 0; row < rows.length; row++) {
+            for (int i = 0; i < rows[row].length(); i++) {
+                assertEquals(rows[row].charAt(i), Keysym.fromUsPosition(first[row] + i));
+                keys++;
+            }
+        }
+        assertEquals(' ', Keysym.fromUsPosition(57));
+        keys++;
+        int known = 0;
+        for (int code = -1; code < 300; code++) {
+            known += Keysym.fromUsPosition(code) != 0 ? 1 : 0;
+        }
+        assertEquals("and nothing else is", keys, known);
+    }
+
+    /** Shift and Caps Lock are keys of their own: they do not change another's. */
+    @Test
+    public void aPositionIsTheSameKeyWhateverIsHeld() {
+        for (int meta : new int[] {0, M_SHIFT, M_CAPS, M_CTRL, M_ALT_RIGHT}) {
+            final Harness h = raw();
+            h.physicalKeys.keyDown(A, 30, meta, 0, US);
+            h.physicalKeys.keyUp(A);
+            assertEquals(List.of("key down a", "key up a"), h.keys);
+        }
+    }
+
+    /** A device that thinks the keyboard is a Japanese one: @ is where [ is. */
+    @Test
+    public void thisDevicesLayoutDoesNotMatter() {
+        final Harness h = raw();
+        h.physicalKeys.keyDown(77, 26, 0, 0, (keyCode, meta) -> '@');
+        h.physicalKeys.keyUp(77);
+        assertEquals(List.of("key down [", "key up ["), h.keys);
+    }
+
+    /** The far end applies the lock keys, so it has to be told of them. */
+    @Test
+    public void theLockKeysAreForwardedOnlyAsPositions() {
+        final Harness characters = kb();
+        assertFalse(characters.physicalKeys.keyDown(CAPS_LOCK, 58, 0, 0, US));
+        final Harness h = raw();
+        assertTrue(h.physicalKeys.keyDown(CAPS_LOCK, 58, M_CAPS, 0, US));
+        assertEquals(1, h.physicalKeys.heldCount());
+        assertTrue(h.physicalKeys.keyUp(CAPS_LOCK));
+        assertEquals(0, h.physicalKeys.heldCount());
+        assertFalse("still this device's", h.physicalKeys.keyDown(VOL_UP, 115, 0, 0, US));
+    }
+
+    /** An event that is not from a keyboard has no position to send. */
+    @Test
+    public void withoutAPositionItIsTheCharacter() {
+        final Harness h = raw();
+        h.physicalKeys.keyDown(A, 0, M_SHIFT, 0, US);
+        h.physicalKeys.keyUp(A);
+        assertEquals(List.of("key down A", "key up A"), h.keys);
     }
 }

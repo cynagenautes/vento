@@ -233,7 +233,7 @@ public final class SessionView extends View implements CursorController.Listener
         toolbarMouse = new ToolbarMouse(toolbar, cursor, cursor.newButtonSource());
         mouse = new PhysicalMouse(cfg, toolbarMouse);
         mouse.setListener(this);
-        keys = new PhysicalKeyboard(this);
+        keys = new PhysicalKeyboard(cfg, this);
         keys.setListener(this);
         chrome = new Chrome(cfg);
         // Only now: a change notification asks the chrome for a ripple, and the

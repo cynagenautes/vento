@@ -161,6 +161,14 @@ for its position**.
 - Android's keycodes grow with each release and are not in keyboard order — F13 is
   326, where F12 is 142 — so the held-key table is grown to fit.
 
+**Positions.** The above is for a far end that is told characters. RDP's keyboard is
+positions, and both RDP backends turn a character back into the US key it is on, so
+for those (`Config.keyPositions`) a character key sends the US keysym of *where it
+is*, from the kernel's number for it: neither Shift nor this device's layout has a
+part in it, and what reaches the wire is the key's own scancode. The lock keys are
+forwarded there, since the far end is the one applying them. An event with no
+position, such as an injected one, still sends its character.
+
 **The keys the system keeps.** Meta never reaches an app, alone or in a chord, nor
 does the likes of Alt+Tab, unless the window asks for them with
 `setKeyboardCaptureEnabled` (Android 17, and a permission granted at install),

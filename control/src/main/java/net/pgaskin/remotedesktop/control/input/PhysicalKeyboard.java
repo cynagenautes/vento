@@ -36,6 +36,11 @@ import java.util.Arrays;
  *     cluster.</li>
  * </ol>
  *
+ * <p>{@link Config#keyPositions} is the other rule, for a far end whose keyboard
+ * is positions: a character key sends the US keysym of where it is, whatever this
+ * device's layout makes of it, and the lock keys are forwarded, since the far end
+ * is the one applying them.
+ *
  * <p>The character lookup is the caller's ({@link CharMap}) because it belongs
  * to the device's own {@code KeyCharacterMap}; a test supplies a layout of its
  * own.
@@ -66,6 +71,7 @@ public final class PhysicalKeyboard {
     // character. The rest are the remote's to apply (see the class comment).
     private static final int CHAR_META = META_SHIFT | META_CAPS_LOCK;
 
+    private final Config cfg;
     private final KeySink sink;
     private Listener listener;
 
@@ -81,7 +87,8 @@ public final class PhysicalKeyboard {
     private int[] held = new int[256];
     private int heldCount;
 
-    public PhysicalKeyboard(KeySink sink) {
+    public PhysicalKeyboard(Config cfg, KeySink sink) {
+        this.cfg = cfg;
         this.sink = sink;
     }
 
@@ -108,7 +115,8 @@ public final class PhysicalKeyboard {
             case 79 -> true;                 // HEADSETHOOK
             case 187 -> true;                // APP_SWITCH
             case 220, 221 -> true;           // BRIGHTNESS_DOWN, BRIGHTNESS_UP
-            // The lock keys: applied to the character here, never forwarded.
+            // The lock keys: applied to the character here, and forwarded only
+            // where positions are (keysym).
             case 115, 143, 116 -> true;      // CAPS_LOCK, NUM_LOCK, SCROLL_LOCK
             default -> (keyCode >= 85 && keyCode <= 91) || (keyCode >= 126 && keyCode <= 130);
         };
@@ -118,11 +126,13 @@ public final class PhysicalKeyboard {
      * A key went down. Returns whether it was sent; {@code false} means the key
      * is not ours and the caller should let Android have it.
      *
+     * @param scanCode the kernel's number for the key, which is where it is on the
+     *               keyboard, or 0 for an event that has none
      * @param repeat the event's repeat count; anything above zero is Android's
      *               own auto-repeat, which is forwarded as a further press of
      *               the keysym the key <em>went down with</em>
      */
-    public boolean keyDown(int keyCode, int metaState, int repeat, CharMap chars) {
+    public boolean keyDown(int keyCode, int scanCode, int metaState, int repeat, CharMap chars) {
         if (keyCode < 0) {
             return false;
         }
@@ -138,7 +148,7 @@ public final class PhysicalKeyboard {
             sink.keyDown(held[keyCode], KeySink.ID_SYSTEM_KEYBOARD + keyCode);
             return true;
         }
-        final int keysym = keysym(keyCode, metaState, chars);
+        final int keysym = keysym(keyCode, scanCode, metaState, chars);
         if (keysym == 0) {
             return false;
         }
@@ -172,9 +182,15 @@ public final class PhysicalKeyboard {
      * has none. The order is the rule: position first for the keys with no
      * character, then the keypad, which needs the lock state, then the layout.
      */
-    private int keysym(int keyCode, int metaState, CharMap chars) {
+    private int keysym(int keyCode, int scanCode, int metaState, CharMap chars) {
+        if (cfg.keyPositions && Keysym.lockKeysym(keyCode) != 0) {
+            return Keysym.lockKeysym(keyCode);
+        }
         if (reserved(keyCode)) {
             return 0;
+        }
+        if (cfg.keyPositions && Keysym.fromUsPosition(scanCode) != 0) {
+            return Keysym.fromUsPosition(scanCode);
         }
         final int byPosition = Keysym.fromAndroidKeyCode(keyCode);
         if (byPosition != 0) {
@@ -243,8 +259,8 @@ public final class PhysicalKeyboard {
      */
     public boolean onKeyEvent(KeyEvent ev) {
         return switch (ev.getAction()) {
-            case KeyEvent.ACTION_DOWN -> keyDown(ev.getKeyCode(), ev.getMetaState(),
-                    ev.getRepeatCount(), (keyCode, meta) -> ev.getUnicodeChar(meta));
+            case KeyEvent.ACTION_DOWN -> keyDown(ev.getKeyCode(), ev.getScanCode(),
+                    ev.getMetaState(), ev.getRepeatCount(), (keyCode, meta) -> ev.getUnicodeChar(meta));
             case KeyEvent.ACTION_UP -> keyUp(ev.getKeyCode());
             default -> false;
         };

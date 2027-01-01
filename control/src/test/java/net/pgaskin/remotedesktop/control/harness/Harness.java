@@ -43,7 +43,7 @@ public final class Harness implements CursorController.PointerSink, TouchPanel.S
     public final TouchPanel panel;
     public final ToolbarMouse toolbarMouse;
     public final PhysicalMouse physicalMouse;
-    public final PhysicalKeyboard physicalKeys = new PhysicalKeyboard(this);
+    public final PhysicalKeyboard physicalKeys = new PhysicalKeyboard(cfg, this);
     public final int viewW = VIEW_W, viewH = VIEW_H;
 
     /** Whether the far end has a touch panel. */

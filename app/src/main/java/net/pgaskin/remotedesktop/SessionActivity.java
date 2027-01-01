@@ -25,6 +25,7 @@ import android.widget.Toast;
 import net.pgaskin.remotedesktop.backend.Backend;
 import net.pgaskin.remotedesktop.backend.Backends;
 import net.pgaskin.remotedesktop.backend.DesktopSizes;
+import net.pgaskin.remotedesktop.control.input.Config;
 import net.pgaskin.remotedesktop.session.SessionView;
 
 import java.util.Map;
@@ -180,8 +181,7 @@ public final class SessionActivity extends Activity
         // recents card shows the app's name whatever the label), and the card's
         // screenshot is what tells two sessions apart.
         inputPrefs = InputSettings.prefs(this).getAll();
-        view = new SessionView(this, session.backend(), this,
-                InputSettings.config(this, getResources().getDisplayMetrics().density));
+        view = new SessionView(this, session.backend(), this, inputConfig());
         captureKeyboard();
         // The connection's own options rather than the backend's: an app option
         // is not part of a backend's schema, so `Options.forConnection` drops
@@ -295,9 +295,18 @@ public final class SessionActivity extends Activity
             return;
         }
         inputPrefs = stored;
-        view.applySettings(InputSettings.config(this,
-                getResources().getDisplayMetrics().density));
+        view.applySettings(inputConfig());
         captureKeyboard();
+    }
+
+    /** The input settings, as they apply to this session's protocol. */
+    private Config inputConfig() {
+        final Config config = InputSettings.config(this,
+                getResources().getDisplayMetrics().density);
+        // RDP's keyboard is positions, and both backends tell the server it is a
+        // US one. The others are told characters.
+        config.keyPositions &= RDP_BACKENDS.contains(backendId());
+        return config;
     }
 
     /**

@@ -203,6 +203,45 @@ public final class Keysym {
         return forCharacter(cp);
     }
 
+    public static final int SCROLL_LOCK = 0xff14;
+    public static final int NUM_LOCK = 0xff7f;
+    public static final int CAPS_LOCK = 0xffe5;
+
+    /**
+     * The character keys of a US keyboard by position, unshifted, from the key
+     * number the kernel gives them ({@code KeyEvent#getScanCode()}, the
+     * {@code KEY_*} of {@code input-event-codes.h}). These numbers are the PC's
+     * own scancodes too, and a space is a position with no key here.
+     */
+    private static final String US_POSITIONS =
+            "  1234567890-=  qwertyuiop[]  asdfghjkl;'` \\zxcvbnm,./";
+
+    /**
+     * The US keysym of the character key at a position, or {@code 0} for a
+     * position with no character key. It names the key, so Shift and the locks
+     * have no part in it.
+     */
+    public static int fromUsPosition(int scanCode) {
+        if (scanCode == 57) {
+            return ' ';
+        }
+        if (scanCode < 0 || scanCode >= US_POSITIONS.length()
+                || US_POSITIONS.charAt(scanCode) == ' ') {
+            return 0;
+        }
+        return US_POSITIONS.charAt(scanCode);
+    }
+
+    /** The keysym of a lock key, from its Android keycode, or {@code 0}. */
+    public static int lockKeysym(int keyCode) {
+        return switch (keyCode) {
+            case 115 -> CAPS_LOCK;
+            case 143 -> NUM_LOCK;
+            case 116 -> SCROLL_LOCK;
+            default -> 0;
+        };
+    }
+
     /**
      * An {@code android.view.KeyEvent} keycode as a keysym, for the
      * non-printing keys a hardware keyboard or an IME's own edit keys produce.
@@ -215,7 +254,8 @@ public final class Keysym {
      * <p><b>The lock keys are not here</b>, on purpose: their effect is applied
      * to the character locally, and forwarding the key as well would apply it
      * twice and leave two lock states to disagree with each other
-     * ({@code ARCHITECTURE.md}, "A keyboard").
+     * ({@code ARCHITECTURE.md}, "A keyboard"). {@link #lockKeysym} is for a far
+     * end which applies them itself.
      */
     public static int fromAndroidKeyCode(int keyCode) {
         return switch (keyCode) {
