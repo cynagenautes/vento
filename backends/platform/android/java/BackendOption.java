@@ -109,8 +109,8 @@ public record BackendOption(String key, String label, String summary, Type type,
     /**
      * What a {@link Type#CHOICE} takes besides its {@link #choices}: a value the
      * user types, in a form a screen can ask for and label without knowing what
-     * it is for. {@code api::options::Custom}, used by the Linux client and by
-     * the backends' lists, is the same rule; the two are held to the same cases
+     * it is for. {@code api::options::Custom}, which the backends' lists are
+     * checked with, is the same rule; the two are held to the same cases
      * by {@code backends/api/tests/options.json}.
      *
      * @param min the smallest number the value may hold

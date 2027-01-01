@@ -26,7 +26,7 @@
 
 use api::catalog::{self, About};
 use api::kind::Platform;
-use api::options::{Scope, Spec, Type};
+use api::options::{Custom, Scope, Spec, Type};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
