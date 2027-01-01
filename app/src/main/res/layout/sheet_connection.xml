@@ -3,7 +3,7 @@
     SPDX-FileCopyrightText: 2026 Patrick Gaskin
     SPDX-License-Identifier: GPL-3.0-or-later
 
-    The connection panel: what the `information` tap region opens.
+    The connection panel: what the toolbar's connection info button opens.
 
     One sheet, no nesting. The order is the reverse of RealVNC Viewer's
     information screen: the controls come first because this is opened to
@@ -152,9 +152,8 @@
             (ConnectionPanel sets the text and the action). At the start, alone,
             the screenshot button, which does not act on the session.
 
-            Disconnect duplicates the disconnect tap region and the back
-            gesture, but those are an unlabelled corner of the screen and a
-            gesture, and the panel is where the connection's state is shown. It
+            Disconnect duplicates the toolbar's and the back gesture, which are an
+            icon and a gesture, and the panel is where the connection's state is shown. It
             asks the same confirmation and ends the session the same way.
 
             There is no link to the connection editor: it edits the *saved*

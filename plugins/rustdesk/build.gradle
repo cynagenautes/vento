@@ -18,11 +18,11 @@ plugins {
 // shared library, which the app loads from this package's library directory.
 android {
     namespace = 'net.pgaskin.remotedesktop.rustdesk'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         applicationId "net.pgaskin.remotedesktop.rustdesk"
-        minSdk 31
+        minSdk 37
         targetSdk 36
         // Checked for equality against the app's before this APK's dex is
         // loaded: the interface between the two is a set of Java interfaces

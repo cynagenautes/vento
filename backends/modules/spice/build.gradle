@@ -11,11 +11,11 @@ plugins {
 // the natives class generated below.
 android {
     namespace = 'net.pgaskin.remotedesktop.backend.spice'
-    compileSdk 36
+    compileSdk 37
     ndkVersion = project(':backends').nativeNdkVersion
 
     defaultConfig {
-        minSdk 31
+        minSdk 37
     }
 
     compileOptions {
@@ -68,10 +68,7 @@ androidComponents {
             rustToolchainFile.set(backends.cargoRustToolchain)
             cargoNdkVersion.set(backends.cargoNdkVersion)
             abiFilters.set(backends.nativeAbis)
-            minSdkVersion.set(provider {
-                final v = android.defaultConfig.minSdk
-                (v instanceof com.android.build.api.variant.AndroidVersion) ? v.apiLevel : v
-            })
+            minSdkVersion.set(backends.nativeApiLevel)
             outputDir.set(layout.buildDirectory.dir("generated/rustNativeLibs/${variant.name}"))
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoBuild) { it.outputDir }

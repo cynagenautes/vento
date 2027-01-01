@@ -8,8 +8,7 @@ package net.pgaskin.remotedesktop.control.input;
  *
  * <p>An RFB {@code PointerEvent} carries a <em>mask</em> of these, so the two
  * representations both exist and mean different things: a {@code Button} is one
- * button, which is what the gesture layer presses and releases, and an
- * {@code int} is a set of them, which is what {@link MouseSink} takes and what
+ * button, and an {@code int} is a set of them, which is what {@link MouseSink} takes and what
  * goes on the wire.
  */
 public enum Button {
@@ -21,9 +20,8 @@ public enum Button {
     WHEEL_LEFT(32),
     WHEEL_RIGHT(64),
     /**
-     * Buttons 8 and 9: the side buttons of a real mouse, which no touch gesture
-     * can produce and the original has no concept of. X11 numbers them this
-     * way.
+     * Buttons 8 and 9: the side buttons of a real mouse, which the original has
+     * no concept of. X11 numbers them this way.
      *
      * <p>An RFB {@code PointerEvent}'s mask is a single <em>byte</em>, so
      * {@link #FORWARD} (button 9) needs the {@code ExtendedMouseButtons}
@@ -32,19 +30,6 @@ public enum Button {
      */
     BACK(128),
     FORWARD(256);
-
-    /**
-     * Buttons that can hold a drag: the three main buttons, not the wheel
-     * pseudo-buttons and not {@link #BACK} / {@link #FORWARD}, which are
-     * shortcuts.
-     */
-    public static final int DRAG_MASK = LEFT.mask | MIDDLE.mask | RIGHT.mask;
-
-    /**
-     * Buttons that click: everything but the wheel, whose four are an axis
-     * reported as presses rather than buttons held down.
-     */
-    public static final int CLICK_MASK = DRAG_MASK | BACK.mask | FORWARD.mask;
 
     private static final Button[] ALL = values();
 

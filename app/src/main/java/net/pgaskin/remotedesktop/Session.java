@@ -480,7 +480,7 @@ public final class Session implements Backend.Listener, Prompt.Handler {
 
     /**
      * Disconnect at the user's request (the notification's button, the
-     * disconnect region, the back gesture's dialog). Recorded as
+     * toolbar, the back gesture's dialog). Recorded as
      * {@link #leaving}, because a session ended by the user needs no message on
      * screen, while one that ends on its own does.
      */

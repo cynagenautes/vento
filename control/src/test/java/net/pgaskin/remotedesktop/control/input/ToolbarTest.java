@@ -24,7 +24,7 @@ import java.util.List;
 public class ToolbarTest {
 
     private static Harness bar() {
-        return Harness.improved().withToolbar().reset();
+        return new Harness().withToolbar().reset();
     }
 
     /** The middle of the {@code i}th button. */
@@ -54,7 +54,7 @@ public class ToolbarTest {
     }
 
     /**
-     * A button fires on release, as the extension row's keys do: a press that
+     * A button fires on release: a press that
      * turns out to be a drag has to be able to change its mind.
      */
     @Test
@@ -78,14 +78,14 @@ public class ToolbarTest {
         assertEquals(List.of(), h.toolbarTaps);
     }
 
-    /** A pointer on the column never reaches the gesture layer behind it. */
+    /** A press on the column never reaches the desktop behind it. */
     @Test
     public void aTouchOnTheColumnIsClaimed() {
         final Harness h = bar();
         final float[] p = button(h, 2);
         h.down(0, p[0], p[1]).up(0);
         assertEquals(List.of(), h.mouse);
-        assertEquals(List.of("toolbar keyboard"), h.toolbarTaps);
+        assertEquals(List.of("toolbar zoomOut"), h.toolbarTaps);
     }
 
     /** Beside it is the desktop, and a tap there is a click as it always was. */
@@ -98,7 +98,7 @@ public class ToolbarTest {
         assertFalse(h.mouse.isEmpty());
     }
 
-    /** A second finger on it is claimed so it cannot reach the pad, then ignored. */
+    /** A second finger on it is claimed so it cannot reach the desktop, then ignored. */
     @Test
     public void aSecondFingerIsClaimedAndIgnored() {
         final Harness h = bar();
@@ -183,9 +183,8 @@ public class ToolbarTest {
     }
 
     /**
-     * The band it may be dragged in is bounded by what the keyboard
-     * <em>occupies</em>, since the two are both drawn over the desktop and the
-     * column must not end up under the key row.
+     * The band it may be dragged in ends where something else covers the window,
+     * such as an input method's.
      */
     @Test
     public void theKeyboardTakesTheBottomOfTheBand() {
@@ -281,12 +280,11 @@ public class ToolbarTest {
     // ---- the item list is the caller's -------------------------------------
 
     /**
-     * A shorter list is how a view-only session offers three buttons rather than
-     * four greyed ones, and a single item checks that nothing assumes four.
+     * Nothing assumes four.
      */
     @Test
     public void aListOfOneWorks() {
-        final Harness h = Harness.improved()
+        final Harness h = new Harness()
                 .withToolbar(List.of(new Toolbar.Item("disconnect", "disconnect"))).reset();
         assertEquals(1, h.toolbar.items().size());
         assertEquals(h.cfg.dp(44) + h.cfg.dp(24),
@@ -305,5 +303,72 @@ public class ToolbarTest {
         h.down(0, p[0], p[1]).up(0);
         assertEquals(List.of(), h.toolbarTaps);
         assertFalse(h.mouse.isEmpty());
+    }
+
+    // ---- the mouse --------------------------------------------------------------
+
+    /** Move the drawn cursor to a point of the view, and forget how it got there. */
+    private static void point(Harness h, float x, float y) {
+        h.cursor.pointAt(h.viewport.toDesktopX(x), h.viewport.toDesktopY(y));
+        h.frame().reset();
+    }
+
+    @Test
+    public void aClickWithTheCursorOnAButtonPressesIt() {
+        final Harness h = bar();
+        final float[] p = button(h, 1);
+        point(h, p[0], p[1]);
+        h.physicalMouse.buttonState(1);
+        assertEquals(h.toolbar.items().get(1).item(), h.toolbar.pressedItem());
+        h.physicalMouse.buttonState(0);
+        assertEquals(List.of("toolbar information"), h.toolbarTaps);
+        assertEquals("the desktop was not clicked", List.of(), h.mouse);
+    }
+
+    /** Only the left button is the toolbar's, and only on the toolbar. */
+    @Test
+    public void everyOtherClickIsTheDesktops() {
+        final Harness h = bar();
+        final float[] p = button(h, 1);
+        point(h, p[0], p[1]);
+        h.physicalMouse.buttonState(2);
+        h.physicalMouse.buttonState(0);
+        point(h, h.toolbar.right() + 10, p[1]);
+        h.physicalMouse.buttonState(1);
+        h.physicalMouse.buttonState(0);
+        assertEquals(List.of("phys down LEFT", "phys up LEFT"), h.mouse);
+        assertEquals(List.of(), h.toolbarTaps);
+    }
+
+    /** A desktop that all fits stays put, so the cursor can carry the column. */
+    @Test
+    public void theMouseDragsItToo() {
+        final Harness h = bar();
+        h.viewport.setDesktopSize(Harness.VIEW_W, Harness.VIEW_H);
+        h.viewport.centreOn(0, 0);
+        final Toolbar.Bounds g = h.toolbar.grip();
+        final float top = h.toolbar.top();
+        point(h, g.centreX(), g.centreY());
+        h.physicalMouse.buttonState(1);
+        h.physicalMouse.motion(0, 100);
+        assertEquals(top + 100, h.toolbar.top(), 1.0f);
+        h.physicalMouse.motion(Harness.VIEW_W - 200, 0);
+        h.physicalMouse.buttonState(0);
+        assertTrue(h.toolbar.onRight());
+        assertEquals(1, h.toolbarTaps.size());
+    }
+
+    /** The window losing the focus is not a click on what is under the cursor. */
+    @Test
+    public void aCancelledClickPressesNothing() {
+        final Harness h = bar();
+        final float[] p = button(h, 0);
+        point(h, p[0], p[1]);
+        h.physicalMouse.buttonState(1);
+        h.toolbarMouse.cancel();
+        h.physicalMouse.cancel();
+        assertEquals(List.of(), h.toolbarTaps);
+        assertFalse(h.toolbar.touched());
+        assertEquals(0, h.cursor.buttons());
     }
 }

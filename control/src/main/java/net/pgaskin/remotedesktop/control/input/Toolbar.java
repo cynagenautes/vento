@@ -4,36 +4,32 @@
 package net.pgaskin.remotedesktop.control.input;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * A column of buttons over the desktop, on the left or the right edge, that can
- * be dragged up and down and across to the other one: the affordance
- * {@link TapRegions} deliberately is not.
- *
- * <p>The two are alternatives to each other and never meet (the regions are a
- * classification of <em>taps</em> inside the gesture layer, and this claims
- * pointers before the gesture layer sees them), so nothing arbitrates between
- * them and a host may run either, or both. What they do is the same, because
- * both hand the host a name and the host has one place it answers them.
+ * be dragged up and down and across to the other one: what a session has to
+ * offer that is not the desktop's.
  *
  * <p>This class is the <em>model</em> and draws nothing: the view asks for
- * {@link #items()} and {@link #grip()} and paints them.
+ * {@link #items()} and {@link #grip()} and paints them. It is pressed by a
+ * finger ({@link TouchPanel}) or by the mouse ({@link ToolbarMouse}), both of
+ * which offer it a press before the desktop gets it.
  *
- * <p><b>It does not inset the desktop.</b> The picture runs underneath and the
- * pointer can reach the pixels behind it, which is the floating info bar's
- * bargain and the reason a drawer is expected to fade it as the pointer nears.
- * What that costs is its edge's bump scroll wherever the column has been
- * dragged to, which is the second reason it moves.
+ * <p><b>It does not inset the desktop.</b> The picture runs underneath, and what
+ * it covers is reached by dragging it somewhere else.
  */
-public final class Toolbar implements TouchRouter.Claim {
+public final class Toolbar {
+
+    /** The names of the {@link #standard} buttons. */
+    public static final String DISCONNECT = "disconnect";
+    public static final String INFORMATION = "information";
+    public static final String ZOOM_OUT = "zoomOut";
+    public static final String ZOOM_IN = "zoomIn";
 
     /**
-     * One button. {@code name} is the host's word (this package says nothing
-     * about what any of them mean, as it says nothing about what a tap region
-     * means), and {@code icon} names a glyph the renderer may know.
+     * One button. {@code name} is what the host is told, which decides what it
+     * does, and {@code icon} names a glyph the renderer may know.
      */
     public record Item(String name, String icon) {
     }
@@ -82,7 +78,6 @@ public final class Toolbar implements TouchRouter.Claim {
 
     private List<Item> defs = List.of();
     private final List<Bounds> items = new ArrayList<>();
-    private final Set<String> active = new LinkedHashSet<>();
     private Bounds grip;
 
     private int viewW, viewH;
@@ -100,32 +95,29 @@ public final class Toolbar implements TouchRouter.Claim {
     private Item activeItem;
     private boolean dragging;
     private float pressX, pressY, pressTop;
-    private long spare;         // extra fingers: claimed so they cannot reach the pad, then ignored
+    private long spare;         // extra fingers: claimed so they cannot reach the desktop, then ignored
 
     public Toolbar(Config cfg) {
         this.cfg = cfg;
     }
 
     /**
-     * The four the tap regions already declare, in the order a column of them
-     * reads; what each one does is up to the host.
+     * What every session offers, the one with no undo at the top and away from
+     * the grip; what each one does is up to the host.
      */
     public static List<Item> standard() {
         return List.of(
-                new Item(TapRegions.DISCONNECT, "disconnect"),
-                new Item(TapRegions.INFORMATION, "info"),
-                new Item(TapRegions.KEYBOARD, "keyboard"),
-                new Item(TapRegions.MOUSE, "mouse"));
+                new Item(DISCONNECT, "disconnect"),
+                new Item(INFORMATION, "info"),
+                new Item(ZOOM_OUT, "zoom_out"),
+                new Item(ZOOM_IN, "zoom_in"));
     }
 
     public void setListener(Listener l) {
         this.listener = l;
     }
 
-    /**
-     * Which buttons there are. A shorter list is how a session that cannot do
-     * something offers three buttons rather than four greyed ones.
-     */
+    /** Which buttons there are. */
     public void setItems(List<Item> defs) {
         if (this.defs.equals(defs)) {
             return;   // a press under the finger is not to be cancelled for nothing
@@ -147,11 +139,8 @@ public final class Toolbar implements TouchRouter.Claim {
     }
 
     /**
-     * What the column may not sit in: each side edge's own inset (in practice
-     * the mouse overlay's wheel strip, on the right), whatever is at the top of
-     * the window, and whatever covers the bottom of it (in practice the
-     * extension keyboard, which is drawn over the desktop rather than an inset
-     * of it).
+     * What the column may not sit in, at each edge: the bars and the cutout, and
+     * whatever else covers the window there.
      */
     public void setInsets(float left, float top, float right, float bottom) {
         if (left == insetLeft && top == insetTop
@@ -179,22 +168,6 @@ public final class Toolbar implements TouchRouter.Claim {
             release();
         }
         changed();
-    }
-
-    /**
-     * Mark a button as showing something that is on right now (the keyboard is
-     * up, the mouse overlay is out), so that it can be drawn the way the info
-     * bar draws an armed modifier. Which of them have a state at all is up to
-     * the host, as their names are.
-     */
-    public void setActive(String name, boolean on) {
-        if (on ? active.add(name) : active.remove(name)) {
-            changed();
-        }
-    }
-
-    public boolean active(Item item) {
-        return item != null && active.contains(item.name());
     }
 
     /** Where the column sits, for a host that remembers it between sessions. */
@@ -290,17 +263,22 @@ public final class Toolbar implements TouchRouter.Claim {
         grip = new Bounds(null, l, y, r, y + cfg.toolbarGripPx);
     }
 
-    // ---- TouchRouter.Claim -------------------------------------------------
+    // ---- a press ---------------------------------------------------------------
 
-    @Override
-    public boolean claimTouch(int id, float x, float y, long t) {
-        if (!visible || defs.isEmpty()
-                || x < left() || x >= right() || y < top() || y >= bottom()) {
+    /** Whether a point of the view is on the column, which a hidden one has none of. */
+    public boolean contains(float x, float y) {
+        return visible && !defs.isEmpty()
+                && x >= left() && x < right() && y >= top() && y < bottom();
+    }
+
+    /** Take this press? Asked once, when it starts. */
+    public boolean claimTouch(int id, float x, float y) {
+        if (!contains(x, y)) {
             return false;
         }
         if (activeId != NONE) {
             // A second finger on the column: claimed so it cannot reach the
-            // touchpad behind it, and then ignored.
+            // desktop behind it, and then ignored.
             spare |= bit(id);
             return true;
         }
@@ -318,8 +296,7 @@ public final class Toolbar implements TouchRouter.Claim {
         return true;
     }
 
-    @Override
-    public void claimMoved(int id, float x, float y, long t) {
+    public void claimMoved(int id, float x, float y) {
         if (id != activeId) {
             return;
         }
@@ -339,8 +316,7 @@ public final class Toolbar implements TouchRouter.Claim {
         }
     }
 
-    @Override
-    public void claimEnded(int id, float x, float y, long t) {
+    public void claimEnded(int id, float x, float y) {
         if (spare != 0 && (spare & bit(id)) != 0) {
             spare &= ~bit(id);
             return;
@@ -359,16 +335,14 @@ public final class Toolbar implements TouchRouter.Claim {
                 listener.toolbarMoved(fraction, onRight);
             }
         } else if (item != null && item == itemAt(x, y) && listener != null) {
-            // Still on the button it started on, which is the extension row's
-            // rule and an ordinary click's: lifting somewhere else is how a
-            // mis-aimed button is abandoned.
+            // Still on the button it started on, as an ordinary click is:
+            // lifting somewhere else is how a mis-aimed button is abandoned.
             listener.toolbarAction(item.name());
         }
         changed();
     }
 
-    @Override
-    public void claimCancelled(long t) {
+    public void claimCancelled() {
         release();
         changed();
     }

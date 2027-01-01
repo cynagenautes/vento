@@ -12,8 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Turns the gesture layer's screen-space deltas into absolute remote-desktop
- * pointer events. Ported from RealVNC Viewer's cursor driver.
+ * Turns a mouse's screen-space deltas into absolute remote-desktop pointer
+ * events. Ported from RealVNC Viewer's cursor driver.
  *
  * <p>The whole centre-follow behaviour is the four lines in {@link #mouseMove}:
  * move the cursor in <em>desktop</em> space, clamp it to the framebuffer, then
@@ -40,19 +40,6 @@ public final class CursorController implements MouseSink {
 
     public interface Listener {
         void onCursorChanged();
-
-        /**
-         * Every button in {@link Button#CLICK_MASK} has just been let go,
-         * whichever source was holding them, so a click or a drag has ended. The
-         * wheel's pseudo-buttons are not among them: a scroll is not a click.
-         *
-         * <p>Separate from {@link #onCursorChanged} because that one fires for
-         * every movement as well, and because this is an <em>edge</em>: the host
-         * acts on the moment, not on the state. Defaulted, since a host with
-         * nothing to consume never asks.
-         */
-        default void onButtonsReleased() {
-        }
     }
 
     private final Config cfg;
@@ -63,7 +50,6 @@ public final class CursorController implements MouseSink {
     private float x, y; // desktop coords
 
     private int buttons; // the union of every source's mask: what the remote is told
-    private int clicking; // the same, wheel excluded, for the edge in clickEdge
     private final List<int[]> sources = new ArrayList<>();
     private final int[] own = newSourceMask();
 
@@ -106,10 +92,8 @@ public final class CursorController implements MouseSink {
      * <p>Relative means the far end does, and the centre-follow behaviour in
      * {@link #mouseMove} stops running: the deltas go out as deltas, {@link #x}
      * and {@link #y} stand still, and the viewport has nothing to follow. What
-     * survives is everything that was about the finger rather than the cursor:
-     * the gesture recognition, the button masks, the wheel, and bump scroll,
-     * which measures the finger against the edge of the <em>screen</em>.
-     * {@code ARCHITECTURE.md} §3.16 has the rest.
+     * survives is everything that was not about the cursor: the button masks and
+     * the wheel.
      */
     public void setRelative(boolean relative) {
         if (this.relative == relative) {
@@ -225,6 +209,18 @@ public final class CursorController implements MouseSink {
         changed();
     }
 
+    /**
+     * Put the cursor under a finger: at this point of the desktop, with the
+     * desktop left where it is. Re-centring on it, as a mouse's motion does,
+     * would slide the point out from under the finger that is on it.
+     */
+    public void pointAt(float dx, float dy) {
+        x = Viewport.clamp(dx, 0, viewport.desktopWidth() - 1);
+        y = Viewport.clamp(dy, 0, viewport.desktopHeight() - 1);
+        post();
+        changed();
+    }
+
     /** CursorDriver.b: put the cursor back at the middle of the viewport. */
     public void centreCursor(boolean send) {
         x = Viewport.clamp(viewport.toDesktopX(viewport.centreScreenX()),
@@ -274,15 +270,13 @@ public final class CursorController implements MouseSink {
     // ---- button sources ---------------------------------------------------
 
     /**
-     * A second, independent producer of button presses, such as the mouse
-     * overlay.
+     * A second, independent producer of button presses, such as a finger.
      *
-     * <p>One owner of the mask cannot mean "last writer wins": the overlay holds
-     * {@code LEFT} for a long drag, and a tap on the touchpad during it makes
-     * the gesture layer press {@code LEFT} and release it 250 ms later, dropping
-     * whatever was being dragged. So each producer keeps its own mask and the
-     * remote is told the union: a button stays down until every source holding
-     * it lets go.
+     * <p>One owner of the mask cannot mean "last writer wins": a mouse holds
+     * {@code LEFT} for a long drag, and a tap on the screen during it would
+     * press {@code LEFT} and release it, dropping whatever was being dragged. So
+     * each producer keeps its own mask and the remote is told the union: a
+     * button stays down until every source holding it lets go.
      */
     public MouseSink newButtonSource() {
         final int[] mask = newSourceMask();
@@ -320,7 +314,6 @@ public final class CursorController implements MouseSink {
         source[0] |= mask;
         union();
         flush();
-        clickEdge();
         changed();
     }
 
@@ -328,20 +321,7 @@ public final class CursorController implements MouseSink {
         source[0] &= ~mask;
         union();
         flush();
-        clickEdge();
         changed();
-    }
-
-    // After the flush, so that whatever the host does about the click (letting
-    // go of a modifier it was holding for it) reaches the far end after the
-    // click itself rather than in the middle of it.
-    private void clickEdge() {
-        final int now = buttons & Button.CLICK_MASK;
-        final int was = clicking;
-        clicking = now;
-        if (was != 0 && now == 0 && listener != null) {
-            listener.onButtonsReleased();
-        }
     }
 
     private void union() {

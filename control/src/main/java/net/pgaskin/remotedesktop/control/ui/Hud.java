@@ -13,15 +13,9 @@ import net.pgaskin.remotedesktop.control.input.Config;
  * The debug readout: a translucent box of monospaced-ish lines in the bottom
  * left, and the only reason it is a class rather than eight lines in a view.
  *
- * <p>What is shared is the <em>box</em>, not the content. Every screen that
- * drives the control stack wants to see what the stack is doing, and getting
- * that on screen means the same fiddly things each time: shrink the text
- * until the widest line fits a portrait phone, sit clear of whichever overlay is
- * along the bottom, and draw a panel behind it so white text stays legible over
- * a white window. The lines themselves are up to the screen: the playground's
- * talk about a fake desktop, a session's about a connection.
- *
- * <p>Same rule as the rest of {@code control.ui}: {@code android.graphics} only.
+ * <p>It shrinks the text until the widest line fits the window, sits clear of
+ * whatever covers the bottom, and draws a panel behind, so white text stays
+ * legible over a white window. The lines themselves are the screen's.
  */
 public final class Hud {
 
@@ -70,7 +64,7 @@ public final class Hud {
 
     /**
      * @param bottomInsetPx what already occupies the bottom of the view (an
-     *                      overlay, a keyboard, the IME), so the box sits above
+     *                      input method's window), so the box sits above
      *                      it rather than behind it
      */
     public void draw(Canvas c, String[] lines, int viewW, int viewH, float bottomInsetPx) {

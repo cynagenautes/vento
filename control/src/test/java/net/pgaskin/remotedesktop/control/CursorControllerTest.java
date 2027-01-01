@@ -51,7 +51,7 @@ public class CursorControllerTest {
 
     @Before
     public void setUp() {
-        cfg = Config.improved(Harness.DENSITY);
+        cfg = new Config(Harness.DENSITY);
         clock = new FakeScheduler();
         viewport = new Viewport(cfg.density);
         viewport.setDesktopSize(FB_W, FB_H);
@@ -204,8 +204,8 @@ public class CursorControllerTest {
     }
 
     /**
-     * "The middle" is the middle of the content rect. With a bottom inset (a
-     * soft keyboard, or the extension keyboard) the cursor must settle above
+     * "The middle" is the middle of the content rect. With a bottom inset (an
+     * input method's window) the cursor must settle above
      * it, not behind it.
      */
     @Test

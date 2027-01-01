@@ -16,11 +16,11 @@ plugins {
 // the app.
 android {
     namespace = 'net.pgaskin.remotedesktop.backend.realvnc'
-    compileSdk 36
+    compileSdk 37
     ndkVersion = project(':backends').nativeNdkVersion
 
     defaultConfig {
-        minSdk 31
+        minSdk 37
         ndk {
             // x86_64 is in that list; lint reads the literal and not the value.
             //noinspection ChromeOsAbiSupport

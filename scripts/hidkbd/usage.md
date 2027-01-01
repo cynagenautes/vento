@@ -20,13 +20,7 @@ curl -s 'localhost:8099/release'            # everything
 
 The device exists for exactly as long as the process does.
 
-`./walk.sh` is what it was built for: the whole keyboard pressed past the
-playground's key trace — the printing keys, the navigation block, the function
-row, the keypad with Num Lock both ways, the modifiers left against right, the
-media keys and the chords a phone takes for itself — pulled off as one table of
-what Android delivered against what keysym was made of it.
-
-`./farwalk.sh` is the other half: the same special keys driven through a *live
+`./farwalk.sh` drives the special keys through a *live
 session* of a backend, with the far end saying what arrived. It reads an X far
 end with `xev` — `-c protovnc` for the VNC test desktop, `-c protordp -d :10 -a
 /home/proto/.Xauthority` for the RDP one on its own display — and strips the far

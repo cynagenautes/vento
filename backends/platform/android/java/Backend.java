@@ -165,9 +165,8 @@ public interface Backend {
      * <em>app</em> has to act on rather than only pass through.
      *
      * <p>Every backend already drops input for it natively, so nothing would
-     * break without this, but the keyboard and mouse overlay would do nothing,
-     * which looks the same as a session that has stopped responding. An
-     * accessor rather than
+     * break without this, but a finger that is down when it is turned on has to
+     * be taken back. An accessor rather than
      * {@code options.get("ViewOnly")} at the call site, because the key differs
      * per backend and the question does not.
      */

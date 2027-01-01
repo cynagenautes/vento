@@ -18,20 +18,19 @@ public class ConfigTest {
     /**
      * {@link Config#copyFrom} is a hand-written list of assignments, and it has
      * to be: the input stack holds one {@code Config} by reference so that
-     * flipping the {@code PRESET} square swaps every setting live, without
-     * rebuilding anything. A tunable added without its copy fails silently: the
-     * new setting never follows a preset change. So walk the fields
+     * a changed setting reaches a running session without rebuilding anything. A
+     * tunable added without its copy fails silently: it never does. So walk the fields
      * reflectively and check every one moves.
      */
     @Test
     public void copyFromCopiesEveryField() throws IllegalAccessException {
-        final Config src = Config.faithful(2.625f);
-        final Config dst = Config.improved(2.625f);
+        final Config src = new Config(2.625f);
+        final Config dst = new Config(2.625f);
 
         // Give every field in the source a value the destination cannot already
         // have, so "was copied" cannot be confused with "happened to match".
         final List<Field> fields = mutableFields();
-        assertTrue("Config has no fields — has it been rewritten?", fields.size() > 20);
+        assertTrue("Config has no fields — has it been rewritten?", fields.size() > 8);
         for (Field f : fields) {
             f.setAccessible(true);
             setDistinctively(f, src, dst);

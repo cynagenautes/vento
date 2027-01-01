@@ -1,10 +1,7 @@
 #!/bin/bash
-# The keys the extension row has never sent, through a live backend, with the
-# far end saying what arrived.
-#
-# walk.sh walks the control layer with no server: what Android delivers and what
-# keysym this client makes of it. This is the other half: the keysym on the
-# wire, and what the far end resolves it to. So it needs a session already up
+# A keyboard's special keys through a live backend, with the far end saying what
+# arrived: the keysym on the wire, and what the far end resolves it to. So it
+# needs a session already up
 # (scripts/session.sh) and a keyboard already registered (go run . in here).
 #
 #   go run . &                              # the HID keyboard, on :8099

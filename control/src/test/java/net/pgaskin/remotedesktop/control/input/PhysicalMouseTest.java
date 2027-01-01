@@ -23,7 +23,7 @@ public class PhysicalMouseTest {
     private static final int BACK = 8, FORWARD = 16;
 
     private static Harness mouse() {
-        return Harness.improved().withMouse().reset();
+        return new Harness().reset();
     }
 
     // ---- buttons -----------------------------------------------------------
@@ -47,7 +47,7 @@ public class PhysicalMouseTest {
         h.physicalMouse.buttonState(PRIMARY | SECONDARY);
         h.physicalMouse.buttonState(0);
         assertEquals(List.of("phys down LEFT", "phys down RIGHT", "phys up LEFT+RIGHT"),
-                h.physicalMouseEvents());
+                h.mouse);
     }
 
     /**
@@ -62,31 +62,7 @@ public class PhysicalMouseTest {
         h.physicalMouse.buttonState(PRIMARY);
         h.reset();
         h.physicalMouse.buttonState(SECONDARY);
-        assertEquals(List.of("phys up LEFT", "phys down RIGHT"), h.physicalMouseEvents());
-    }
-
-    /**
-     * A third source of button presses brings this bug. The mouse holds LEFT; a
-     * finger taps the touchpad, which presses and releases LEFT of its own 250 ms
-     * later, and last-writer-wins on a single mask would drop whatever the mouse
-     * was dragging.
-     */
-    @Test
-    public void aTapDuringAMouseHeldDragDoesNotReleaseIt() {
-        final Harness h = mouse();
-        h.physicalMouse.buttonState(PRIMARY);
-        assertTrue(Button.LEFT.in(h.cursor.buttons()));
-
-        h.tap(1200, 500);                      // the gesture layer's own click
-        h.advance(cfgClickHold(h) + 50);       // ...and its auto-release
-        assertTrue("the mouse is still holding LEFT", Button.LEFT.in(h.cursor.buttons()));
-
-        h.physicalMouse.buttonState(0);
-        assertEquals(0, h.cursor.buttons());
-    }
-
-    private static long cfgClickHold(Harness h) {
-        return h.cfg.clickHoldMs;
+        assertEquals(List.of("phys up LEFT", "phys down RIGHT"), h.mouse);
     }
 
     @Test
@@ -95,12 +71,12 @@ public class PhysicalMouseTest {
         h.physicalMouse.buttonState(PRIMARY | TERTIARY);
         h.reset();
         h.physicalMouse.cancel();
-        assertEquals(List.of("phys up LEFT+MIDDLE"), h.physicalMouseEvents());
+        assertEquals(List.of("phys up LEFT+MIDDLE"), h.mouse);
         assertEquals(0, h.cursor.buttons());
         // And a second cancel is not a second release.
         h.reset();
         h.physicalMouse.cancel();
-        assertEquals(List.of(), h.physicalMouseEvents());
+        assertEquals(List.of(), h.mouse);
     }
 
     // ---- motion ------------------------------------------------------------
@@ -110,10 +86,9 @@ public class PhysicalMouseTest {
         final Harness h = mouse();
         final float x0 = h.cursor.x();
         h.physicalMouse.motion(40, 0);
-        // 1:1 at scale 1, with no jerk curve anywhere in the path, which is why
-        // the mouse does not go through GestureRecognizer.
+        // 1:1 at scale 1: the system has already applied its own curve.
         assertEquals(x0 + 40, h.cursor.x(), 0.001f);
-        assertEquals(List.of("phys move 40.00,0.00"), h.physicalMouseEvents());
+        assertEquals(List.of("phys move 40.00,0.00"), h.mouse);
     }
 
     @Test
@@ -129,7 +104,7 @@ public class PhysicalMouseTest {
     public void aStationaryMouseSendsNothing() {
         final Harness h = mouse();
         h.physicalMouse.motion(0, 0);
-        assertEquals(List.of(), h.physicalMouseEvents());
+        assertEquals(List.of(), h.mouse);
     }
 
     // ---- the wheel ---------------------------------------------------------
@@ -140,11 +115,11 @@ public class PhysicalMouseTest {
         // Android's VSCROLL is positive *up*; the wheel buttons count down.
         h.physicalMouse.scroll(0, -1);
         assertEquals(List.of("phys down WHEEL_DOWN", "phys up WHEEL_DOWN"),
-                h.physicalMouseEvents());
+                h.mouse);
         h.reset();
         h.physicalMouse.scroll(0, 1);
         assertEquals(List.of("phys down WHEEL_UP", "phys up WHEEL_UP"),
-                h.physicalMouseEvents());
+                h.mouse);
     }
 
     /**
@@ -158,17 +133,17 @@ public class PhysicalMouseTest {
         for (int i = 0; i < 3; i++) {
             h.physicalMouse.scroll(0, -0.25f);
         }
-        assertEquals(List.of(), h.physicalMouseEvents());
+        assertEquals(List.of(), h.mouse);
         h.physicalMouse.scroll(0, -0.25f);
         assertEquals(List.of("phys down WHEEL_DOWN", "phys up WHEEL_DOWN"),
-                h.physicalMouseEvents());
+                h.mouse);
     }
 
     @Test
     public void aFastFlickOfTheWheelIsSeveralClicks() {
         final Harness h = mouse();
         h.physicalMouse.scroll(0, -3);
-        assertEquals(6, h.physicalMouseEvents().size());   // three down/up pairs
+        assertEquals(6, h.mouse.size());   // three down/up pairs
     }
 
     @Test
@@ -176,10 +151,10 @@ public class PhysicalMouseTest {
         final Harness h = mouse();
         h.cfg.mouseWheelStep = 2.0f;
         h.physicalMouse.scroll(0, -1);
-        assertEquals(List.of(), h.physicalMouseEvents());
+        assertEquals(List.of(), h.mouse);
         h.physicalMouse.scroll(0, -1);
         assertEquals(List.of("phys down WHEEL_DOWN", "phys up WHEEL_DOWN"),
-                h.physicalMouseEvents());
+                h.mouse);
     }
 
     @Test
@@ -187,7 +162,7 @@ public class PhysicalMouseTest {
         final Harness h = mouse();
         h.physicalMouse.scroll(1, 0);
         assertEquals(List.of("phys down WHEEL_RIGHT", "phys up WHEEL_RIGHT"),
-                h.physicalMouseEvents());
+                h.mouse);
     }
 
     @Test
@@ -196,7 +171,7 @@ public class PhysicalMouseTest {
         h.cfg.naturalScrolling = true;
         h.physicalMouse.scroll(0, -1);
         assertEquals(List.of("phys down WHEEL_UP", "phys up WHEEL_UP"),
-                h.physicalMouseEvents());
+                h.mouse);
     }
 
     @Test
@@ -207,6 +182,6 @@ public class PhysicalMouseTest {
         h.reset();
         h.physicalMouse.scroll(0, -0.5f);
         assertEquals("half a notch either side of a cancel is not a click",
-                List.of(), h.physicalMouseEvents());
+                List.of(), h.mouse);
     }
 }

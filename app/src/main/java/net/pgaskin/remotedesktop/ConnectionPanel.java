@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * What the {@code information} tap region opens: one sheet holding the session's
+ * What the toolbar's connection info button opens: one sheet holding the session's
  * facts <em>and</em> its live options, over the live desktop.
  *
  * <ol>
@@ -71,7 +71,7 @@ final class ConnectionPanel {
 
         /**
          * End this session. The screen's own disconnect, so the panel's button
-         * asks the same confirmation as the tap region and the back gesture,
+         * asks the same confirmation as the toolbar and the back gesture,
          * and ends the same way, with a preview taken before the framebuffer is
          * gone.
          */
@@ -398,8 +398,8 @@ final class ConnectionPanel {
      * The backend decides which switch: "Enable audio" where the far end can be
      * asked to stop and resume sending sound, "Mute audio" where it cannot
      * (RDP) and the sound is silenced here instead. Here and not on the
-     * toolbar, whose buttons match the tap regions exactly, since a screen may
-     * have either one alone. Live session state like {@link #refreshResize},
+     * toolbar, which has no room for a button most sessions never need. Live
+     * session state like {@link #refreshResize},
      * and not an option: it applies immediately and is not saved (see
      * {@link Backend#setSoundEnabled} and {@link Backend#setMuted}).
      *

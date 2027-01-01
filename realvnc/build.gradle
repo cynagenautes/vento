@@ -9,10 +9,10 @@ plugins {
 // acquires a copy checks it against that.
 android {
     namespace = 'com.realvnc.vncviewer.jni'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
-        minSdk 31
+        minSdk 37
         // The native side resolves every name in the package at run time.
         consumerProguardFiles 'consumer-rules.pro'
     }

@@ -12,30 +12,21 @@ import net.pgaskin.remotedesktop.control.input.Keysym;
 import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
 import net.pgaskin.remotedesktop.control.input.TextDelta;
 
-import java.util.Set;
-
 /**
- * The system soft keyboard, turned into keysyms.
+ * What an input method makes of a real keyboard's typing, turned into keysyms.
  *
- * <p>The extension keyboard is a <em>row of the keys a soft keyboard lacks</em>,
- * which only means anything if the soft keyboard is there supplying the rest,
- * so a screen that hosts the row opens a real IME against this connection and
- * forwards whatever it produces to the same {@link KeySink} the extension keys
- * use.
- *
- * <p>It is a <em>dummy</em> {@code BaseInputConnection} over an editor declaring
- * {@code TYPE_NULL}, the way terminal emulators do it: with no text field to
- * edit, an IME falls back to sending key events, which is what a remote machine
- * wants. Committed text is handled as well, because prediction and
- * emoji arrive that way regardless.
+ * <p>A key goes to the input method before it comes to the view, and one that
+ * composes (Japanese, Chinese, Korean) keeps it and answers with text. So the
+ * session is an editor as far as the system is concerned, and this is its
+ * connection: a <em>dummy</em> {@code BaseInputConnection}, with no document
+ * behind it, the way terminal emulators do it. The on-screen keyboard is never
+ * asked for.
  *
  * <p><b>Every call in and every keysym out can be traced</b>, because what an
  * IME does with an editor it cannot read is not documented anywhere and differs
  * between keyboards; the only way to know is to watch:
  *
  * <pre>adb shell setprop log.tag.TextInput VERBOSE</pre>
- *
- * The original does the same thing permanently, under this very tag.
  */
 public final class TextInput extends BaseInputConnection {
 
@@ -47,26 +38,8 @@ public final class TextInput extends BaseInputConnection {
         }
     }
 
-    /** The other keyboard: what it is holding, and what it has to be told. */
-    public interface Watcher {
-        /** Notified after each key, so it can consume its one-shot modifiers. */
-        void sent(int keysym);
-
-        /**
-         * The modifier keysyms it is holding down at the far end, which is what
-         * {@link Keysym#forCharacter(int, boolean, boolean)}'s case rule needs.
-         */
-        Set<Integer> heldModifiers();
-
-        /**
-         * The IME asked for the clipboard to be pasted, and there is no document
-         * here to paste into, so it is typed out, as the row's Paste key does.
-         */
-        void pasteRequested();
-    }
-
     private final KeySink sink;
-    private final Watcher watcher;
+    private final Runnable pasteRequested;
     private final TextDelta delta = new TextDelta();
 
     private final TextDelta.Out out = new TextDelta.Out() {
@@ -77,14 +50,19 @@ public final class TextInput extends BaseInputConnection {
 
         @Override
         public void character(int codePoint) {
-            send(Keysym.forCharacter(codePoint, shiftHeld(), otherModifierHeld()));
+            send(Keysym.forCharacter(codePoint));
         }
     };
 
-    public TextInput(View target, KeySink sink, Watcher watcher) {
+    /**
+     * @param pasteRequested the IME asked for the clipboard to be pasted, and
+     *                       there is no document here to paste into, so it is
+     *                       typed out
+     */
+    public TextInput(View target, KeySink sink, Runnable pasteRequested) {
         super(target, false);
         this.sink = sink;
-        this.watcher = watcher;
+        this.pasteRequested = pasteRequested;
     }
 
     @Override
@@ -121,7 +99,7 @@ public final class TextInput extends BaseInputConnection {
     public boolean performContextMenuAction(int id) {
         trace("performContextMenuAction(" + id + ")");
         if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
-            watcher.pasteRequested();
+            pasteRequested.run();
             return true;
         }
         return false;
@@ -232,7 +210,7 @@ public final class TextInput extends BaseInputConnection {
             if (cp == 0) {
                 return true;
             }
-            keysym = Keysym.forCharacter(cp, shiftHeld(), otherModifierHeld());
+            keysym = Keysym.forCharacter(cp);
         }
         // The Android key code is this key's identity for as long as it is held
         // (KeySink §"the key id"); the keysym is only what it currently means,
@@ -244,7 +222,6 @@ public final class TextInput extends BaseInputConnection {
             sink.keyDown(keysym, id);
         } else {
             sink.keyUp(id);
-            watcher.sent(keysym);
         }
         return true;
     }
@@ -267,15 +244,6 @@ public final class TextInput extends BaseInputConnection {
         }
     }
 
-    private boolean shiftHeld() {
-        return watcher.heldModifiers().contains(Keysym.SHIFT_L);
-    }
-
-    private boolean otherModifierHeld() {
-        final Set<Integer> held = watcher.heldModifiers();
-        return !held.isEmpty() && !held.contains(Keysym.SHIFT_L);
-    }
-
     private void send(int keysym) {
         trace("  → keysym 0x" + Integer.toHexString(keysym));
         if (keysym == 0) {
@@ -283,6 +251,5 @@ public final class TextInput extends BaseInputConnection {
         }
         sink.keyDown(keysym, KeySink.ID_TEXT);
         sink.keyUp(KeySink.ID_TEXT);
-        watcher.sent(keysym);
     }
 }

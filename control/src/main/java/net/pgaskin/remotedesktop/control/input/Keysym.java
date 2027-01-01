@@ -215,7 +215,7 @@ public final class Keysym {
      * <p><b>The lock keys are not here</b>, on purpose: their effect is applied
      * to the character locally, and forwarding the key as well would apply it
      * twice and leave two lock states to disagree with each other
-     * ({@code ARCHITECTURE.md} §3.14).
+     * ({@code ARCHITECTURE.md}, "A keyboard").
      */
     public static int fromAndroidKeyCode(int keyCode) {
         return switch (keyCode) {

@@ -501,7 +501,7 @@ public final class Viewport {
      *
      * <p>Caller-supplied because what a *region* is depends on what is at the
      * other end, which this class cannot know; the same shape as the
-     * caller-supplied names on the tap regions. A size that lands on a rung the
+     * caller-supplied names on the toolbar. A size that lands on a rung the
      * ladder already has is dropped like any other collision, so handing over a
      * region the size of the desktop changes nothing.
      *

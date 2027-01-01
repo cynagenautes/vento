@@ -12,10 +12,10 @@ plugins {
 // needs nothing beyond these interfaces.
 android {
     namespace = 'net.pgaskin.remotedesktop.backend'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
-        minSdk 31
+        minSdk 37
     }
 
     compileOptions {
@@ -77,6 +77,10 @@ ext {
     // The linker's pin, taken by CargoBuildTask from each module's `ndkVersion`
     // rather than from the environment. r27 and later align to 16 KB by default.
     nativeNdkVersion = '28.2.13676358'
+    // The API level the native code is built for: what it may call, not what the
+    // app runs on (its minSdk, which is above what this NDK has). The ports'
+    // committed configure answers are for this one.
+    nativeApiLevel = 31
     nativeAbis = ['arm64-v8a', 'x86_64']
     // The Meson the C backends are built with, as its release tarball: the
     // version is an input of the libraries' bytes, so it is pinned exactly.
@@ -162,7 +166,7 @@ final fetchMeson = tasks.register('fetchMeson', DownloadSourceTarball) {
  */
 ext.nativeLibrary = { Project module, String backendName, String crate ->
     final ndk = module.androidComponents.sdkComponents.ndkDirectory
-    final api = module.provider { minSdk(module) }
+    final api = nativeApiLevel
     final abis = nativeAbis
     final cargoNdk = cargoNdkVersion
     final strict = project.hasProperty('strictWarnings')
@@ -200,11 +204,6 @@ ext.nativeLibrary = { Project module, String backendName, String crate ->
         }
         variant.sources.jniLibs.addGeneratedSourceDirectory(mesonTask) { it.outputDir }
     }
-}
-
-static int minSdk(Project module) {
-    final v = module.android.defaultConfig.minSdk
-    return (v instanceof com.android.build.api.variant.AndroidVersion) ? v.apiLevel : v
 }
 
 /*

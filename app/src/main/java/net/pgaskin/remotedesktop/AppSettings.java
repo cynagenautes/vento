@@ -26,15 +26,10 @@ public final class AppSettings {
     public static final String KEY_PRIVATE_IME = "privateIme";  // the desktop as a password field
     public static final String KEY_PREVIEWS = "previews";       // a picture on the home card
     public static final String KEY_LIST_VIEW = "listView";      // the home screen as rows
-    public static final String KEY_MODIFIER_RESETS_IME = "modifierResetsIme";
-    public static final String KEY_TWO_LINE_KEYS = "twoLineKeys";  // the extension row's shape
-    public static final String KEY_MAC_KEYS = "macKeys";           // Option and CMD on it
-    public static final String KEY_CONTROLS = "controls";          // which controls the session has
-    public static final String KEY_TOOLBAR_POS = "toolbarPos";     // ... and where that one sits, %
+    public static final String KEY_TOOLBAR_POS = "toolbarPos";     // where the toolbar sits, %
     public static final String KEY_TOOLBAR_RIGHT = "toolbarRight"; // ... on the right edge
     public static final String KEY_CLIPBOARD_OUT = "clipboardOut";
     public static final String KEY_CLIPBOARD_IN = "clipboardIn";
-    public static final String KEY_REGION_HINTS = "regionHints";  // where the controls are
     public static final String KEY_RELEASE_KEYS = "releaseKeys";
     public static final String KEY_SESSION_TIMEOUT = "sessionTimeout";  // minutes off screen
     public static final String KEY_DEVELOPER_MODE = "developerMode";    // the hidden rows
@@ -62,15 +57,10 @@ public final class AppSettings {
         m.put(KEY_PRIVATE_IME, true);
         m.put(KEY_PREVIEWS, true);
         m.put(KEY_LIST_VIEW, true);
-        m.put(KEY_MODIFIER_RESETS_IME, true);
-        m.put(KEY_TWO_LINE_KEYS, false);
-        m.put(KEY_MAC_KEYS, true);
-        m.put(KEY_CONTROLS, CONTROLS_REGIONS);
         m.put(KEY_TOOLBAR_POS, "35");
         m.put(KEY_TOOLBAR_RIGHT, false);
         m.put(KEY_CLIPBOARD_OUT, true);
         m.put(KEY_CLIPBOARD_IN, true);
-        m.put(KEY_REGION_HINTS, true);
         m.put(KEY_RELEASE_KEYS, true);
         m.put(KEY_SESSION_TIMEOUT, "0");
         m.put(KEY_DEVELOPER_MODE, false);
@@ -145,53 +135,12 @@ public final class AppSettings {
     }
 
     /**
-     * Whether pressing a modifier on the extension keyboard switches the soft
-     * keyboard back to its letters, as RealVNC's viewer does: a chord is a
-     * modifier on the row above and a letter on the keyboard below, and pressing
-     * Ctrl while the IME shows symbols otherwise means switching back by hand.
-     */
-    public static boolean modifierResetsIme(Context ctx) {
-        return get(ctx, KEY_MODIFIER_RESETS_IME);
-    }
-
-    /**
-     * Whether the extension keyboard is drawn as two lines of keys grouped as on
-     * a physical keyboard, rather than as one scrolling line.
-     *
-     * <p>Off by default: the second line covers 40 dp of the desktop, and the
-     * benefit (the F-keys without scrolling) only matters to users of those
-     * keys.
-     */
-    public static boolean twoLineKeys(Context ctx) {
-        return get(ctx, KEY_TWO_LINE_KEYS);
-    }
-
-    /**
-     * Whether the extension keyboard keeps the two modifiers that are there for
-     * a Mac at the far end: Option and Command.
-     *
-     * <p>Removing them has different effects. Command is {@code XK_Super_L}, as is
-     * Windows, so removing it removes a label rather than a capability. Option is
-     * {@code XK_ISO_Level3_Shift}, which is AltGr and only a Mac key in RealVNC
-     * Viewer's labelling. It is the only key here that is actually lost: on a
-     * German or French desktop there is no other way to send it, since neither
-     * the soft keyboard nor a physical keyboard on the phone produces that
-     * keysym. This is why the row names the two keys instead of saying "Mac".
-     *
-     * <p>On by default, so existing installs keep their behaviour.
-     */
-    public static boolean macKeys(Context ctx) {
-        return get(ctx, KEY_MAC_KEYS);
-    }
-
-    /**
      * Whether a session shares this phone's clipboard, in each direction.
      *
      * <p>Here rather than with a backend's own settings, though most protocols
      * have their own clipboard messages: the setting is about this phone's
      * clipboard, one value covers every connection, and a switch per backend
-     * would repeat the same decision. Neither affects the Paste key, which types
-     * the clipboard out as keystrokes on an explicit request.
+     * would repeat the same decision.
      */
     public static boolean clipboardOut(Context ctx) {
         return get(ctx, KEY_CLIPBOARD_OUT);
@@ -199,19 +148,6 @@ public final class AppSettings {
 
     public static boolean clipboardIn(Context ctx) {
         return get(ctx, KEY_CLIPBOARD_IN);
-    }
-
-    /**
-     * Whether a session explains its controls on the first frame and asks which
-     * of them ({@link #KEY_CONTROLS}) it should have.
-     *
-     * <p>Turned off by the dialog's own "do not ask again", and back on in the
-     * settings tree, so dismissing it by accident is not permanent. The controls
-     * choice in the dialog is saved when made, whether or not that box is
-     * ticked.
-     */
-    public static boolean regionHints(Context ctx) {
-        return get(ctx, KEY_REGION_HINTS);
     }
 
     /**
@@ -230,45 +166,6 @@ public final class AppSettings {
     public static boolean releaseKeys(Context ctx) {
         return get(ctx, KEY_RELEASE_KEYS);
     }
-
-    public static void setRegionHints(Context ctx, boolean show) {
-        prefs(ctx).edit().putBoolean(KEY_REGION_HINTS, show).apply();
-    }
-
-    /** What {@link #KEY_CONTROLS} may be, in the order the rows offer them. */
-    public static final String CONTROLS_TOOLBAR = "toolbar";
-    public static final String CONTROLS_REGIONS = "regions";
-    public static final String CONTROLS_BOTH = "both";
-
-    /**
-     * Which controls the session screen offers: the toolbar, the tap regions,
-     * or both.
-     *
-     * <p>The regions are the default, since existing installs already have them;
-     * the toolbar is the visible option and the one the first frame's dialog
-     * offers, and an install that has not been asked keeps its behaviour.
-     *
-     * <p>One key with three values rather than two switches, because two
-     * switches have a fourth state (neither) in which the session screen has no
-     * controls beyond the notification and the system back gesture.
-     */
-    public static String controls(Context ctx) {
-        final String v = (String) value(ctx, KEY_CONTROLS);
-        return CONTROLS_TOOLBAR.equals(v) || CONTROLS_BOTH.equals(v) ? v : CONTROLS_REGIONS;
-    }
-
-    public static void setControls(Context ctx, String value) {
-        prefs(ctx).edit().putString(KEY_CONTROLS, value).apply();
-    }
-
-    public static boolean toolbarShown(Context ctx) {
-        return !CONTROLS_REGIONS.equals(controls(ctx));
-    }
-
-    public static boolean regionsShown(Context ctx) {
-        return !CONTROLS_TOOLBAR.equals(controls(ctx));
-    }
-
     /**
      * Where the toolbar sits, as a fraction of the band it may be dragged in.
      *
@@ -320,18 +217,10 @@ public final class AppSettings {
     }
 
     /**
-     * Whether the developer rows are shown: the playground's two recorders,
-     * the row that deletes their recordings, and {@link #externalLaunch}.
+     * Whether the developer rows are shown: {@link #externalLaunch}.
      *
      * <p>Unlocked like Android's own developer options, with ten taps on the
-     * version row, because the recorders are of no use to other users: they
-     * write raw touch and key streams to a folder, to be pulled off the phone
-     * and committed as test fixtures. Hidden rather than left out of the build,
-     * since a separate build would mean testing something other than what ships.
-     *
-     * <p>Reversible: "Restore defaults" clears this file, including this key. It
-     * is exported like everything else in the table, since it only unlocks a
-     * test surface.
+     * version row, because it is of no use to other users.
      */
     public static boolean developerMode(Context ctx) {
         return get(ctx, KEY_DEVELOPER_MODE);

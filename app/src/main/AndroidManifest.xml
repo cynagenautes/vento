@@ -24,6 +24,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        For a session to be given the keys the system would act on itself, such
+        as Meta (SessionActivity.captureKeyboard). Granted at install.
+    -->
+    <uses-permission android:name="android.permission.CAPTURE_KEYBOARD" />
 
     <!--
         The lock screen shown before an export that includes the saved
@@ -116,20 +121,6 @@
             android:exported="false" />
 
         <!--
-            The fake desktop the input stack was built against, reachable from
-            settings.
-
-            configChanges makes rotation resize the view in place instead of
-            recreating the activity, so the cursor position, the option squares
-            and an armed fixture recording survive it, as a test harness needs.
-        -->
-        <activity
-            android:name=".PlaygroundActivity"
-            android:exported="true"
-            android:theme="@style/Theme.RemoteDesktop.Session"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density" />
-
-        <!--
             One connection on screen. Launched from the home screen with a
             connection id, or from adb with an address (scripts/session.sh)
             when the developer setting allowing it is on.
@@ -157,7 +148,8 @@
             android:documentLaunchMode="intoExisting"
             android:autoRemoveFromRecents="true"
             android:theme="@style/Theme.RemoteDesktop.Session"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
+            android:windowSoftInputMode="stateAlwaysHidden" />
 
         <!--
             Keeps sessions alive. `specialUse` because no defined type fits: it

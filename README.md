@@ -1,8 +1,8 @@
 # Vento VNC/RDP Client
 
-Fast, fluid VNC/RDP remote desktop client for Android.
+Fast, fluid VNC/RDP remote desktop client for Android, with multiple client backends.
 
-The Android app has the best touchpad-style controls of any remote desktop app I am currently aware of, and it supports multiple client backends.
+This fork is for devices with a physical keyboard and trackpad, and requires Android 17 or later. It does not have the on-screen keyboard, mouse buttons, and touchpad-style gestures of the original.
 
 [**`Download`**](https://github.com/pgaskin/vento/releases/latest) [**`Website`**](https://pgaskin.net/vento/)
 
@@ -10,12 +10,11 @@ The Android app has the best touchpad-style controls of any remote desktop app I
 
 #### Android
 
-- Intuitive touchpad-style controls (see [here](./control/README.md) for more info).
-- Accuracy assists (improved precision, axis locking, adaptive acceleration).
+- Physical keyboard, mouse, and trackpad support, including the Windows key and other system shortcuts (see [here](./control/README.md) for more info).
+- Touch input is sent as touches with FreeRDP, and as the left mouse button otherwise.
+- Custom desktop size, and display scale with FreeRDP.
 - Material Design 3.
 - Multi-window support.
-- Physical keyboard/mouse support.
-- Workarounds for various Android IME bugs.
 
 #### Backends
 

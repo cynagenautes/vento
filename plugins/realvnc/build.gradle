@@ -12,11 +12,11 @@ plugins {
 // downloader for a third-party binary.
 android {
     namespace = 'net.pgaskin.remotedesktop.realvnc'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         applicationId "net.pgaskin.remotedesktop.realvnc"
-        minSdk 31
+        minSdk 37
         targetSdk 36
         // Checked for equality against the app's before this APK's dex is
         // loaded: the `:backends` interfaces the two share have no stability

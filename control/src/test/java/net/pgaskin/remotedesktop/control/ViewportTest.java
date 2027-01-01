@@ -402,7 +402,7 @@ public class ViewportTest {
     }
 
     /**
-     * Rotation, as {@code PlaygroundView.onSizeChanged} performs it. The remote
+     * Rotation, as the session view performs it. The remote
      * desktop does not rotate with the phone, so the cursor keeps its desktop
      * position and only the window onto the desktop changes.
      */
@@ -615,7 +615,7 @@ public class ViewportTest {
      * pushed inside the content rect, not centred in the content rect as the
      * original does. On this axis there is no clamp to hold the picture still,
      * so centring in the content rect would move the whole desktop by half of
-     * every inset that appears, such as the mouse overlay.
+     * every inset that appears, such as an input method's.
      */
     @Test
     public void aDesktopSmallerThanTheWindowIsCentredInTheViewAndPushedInside() {

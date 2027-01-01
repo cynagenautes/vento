@@ -38,7 +38,6 @@ import com.google.android.material.snackbar.Snackbar;
 
 import net.pgaskin.remotedesktop.backend.BackendOption;
 import net.pgaskin.remotedesktop.backend.Backends;
-import net.pgaskin.remotedesktop.control.playground.Recordings;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -243,11 +242,6 @@ public final class SettingsActivity extends AppCompatToolbarActivity {
             screen.addPreference(heading(R.string.settings_group_app));
             screen.addPreference(link(R.string.settings_transfer,
                     R.string.settings_transfer_summary, () -> a.open(SECTION_TRANSFER)));
-            // A test surface for the input options against known geometry,
-            // reachable from where those options are set.
-            screen.addPreference(link(R.string.settings_playground,
-                    R.string.settings_playground_summary,
-                    () -> startActivity(new Intent(requireContext(), PlaygroundActivity.class))));
             screen.addPreference(link(R.string.settings_licenses,
                     R.string.settings_licenses_summary,
                     () -> startActivity(new Intent(requireContext(), LicensesActivity.class))));
@@ -397,22 +391,6 @@ public final class SettingsActivity extends AppCompatToolbarActivity {
                     R.string.settings_immersive, R.string.settings_immersive_summary, true));
             screen.addPreference(switchPref(AppSettings.KEY_PRIVATE_IME,
                     R.string.settings_private_ime, R.string.settings_private_ime_summary, true));
-            screen.addPreference(switchPref(AppSettings.KEY_MODIFIER_RESETS_IME,
-                    R.string.settings_modifier_resets_ime,
-                    R.string.settings_modifier_resets_ime_summary, true));
-            screen.addPreference(switchPref(AppSettings.KEY_TWO_LINE_KEYS,
-                    R.string.settings_two_line_keys,
-                    R.string.settings_two_line_keys_summary, false));
-            screen.addPreference(switchPref(AppSettings.KEY_MAC_KEYS,
-                    R.string.settings_mac_keys,
-                    R.string.settings_mac_keys_summary, true));
-            // The two rows about the session's controls, next to each other:
-            // which controls it has, and whether the first frame explains them
-            // (and offers the same choice again).
-            screen.addPreference(controls());
-            screen.addPreference(switchPref(AppSettings.KEY_REGION_HINTS,
-                    R.string.settings_region_hints,
-                    R.string.settings_region_hints_summary, true));
             screen.addPreference(switchPref(AppSettings.KEY_CLIPBOARD_OUT,
                     R.string.settings_clipboard_out,
                     R.string.settings_clipboard_out_summary, true));
@@ -445,32 +423,6 @@ public final class SettingsActivity extends AppCompatToolbarActivity {
                         R.string.settings_external_launch_summary, false));
             }
             store.built();
-        }
-
-        /** Which controls a session offers: toolbar, tap regions, or both. */
-        private ListPreference controls() {
-            final ListPreference p = new ListPreference(requireContext());
-            p.setKey(AppSettings.KEY_CONTROLS);
-            p.setTitle(R.string.settings_controls);
-            p.setDialogTitle(R.string.settings_controls);
-            p.setIconSpaceReserved(false);
-            p.setSingleLineTitle(false);
-            p.setEntryValues(new CharSequence[]{AppSettings.CONTROLS_TOOLBAR,
-                    AppSettings.CONTROLS_REGIONS, AppSettings.CONTROLS_BOTH});
-            p.setEntries(new CharSequence[]{getString(R.string.controls_toolbar),
-                    getString(R.string.controls_regions), getString(R.string.controls_both)});
-            p.setDefaultValue(AppSettings.CONTROLS_REGIONS);
-            p.setSummaryProvider(x -> controlsLabel()
-                    + "\n" + getString(R.string.settings_controls_summary));
-            return p;
-        }
-
-        private String controlsLabel() {
-            return switch (AppSettings.controls(requireContext())) {
-                case AppSettings.CONTROLS_REGIONS -> getString(R.string.controls_regions);
-                case AppSettings.CONTROLS_BOTH -> getString(R.string.controls_both);
-                default -> getString(R.string.controls_toolbar);
-            };
         }
 
         /**
@@ -624,16 +576,6 @@ public final class SettingsActivity extends AppCompatToolbarActivity {
                     || Plugins.hasLibraries(requireContext())) {
                 screen.addPreference(link(R.string.settings_clear_libraries,
                         R.string.settings_clear_libraries_summary, this::confirmClearLibraries));
-            }
-            // Likewise only when relevant. Recordings are only written in
-            // developer mode, and after it is turned off ("Restore defaults"
-            // clears the flag) the row stays while recordings remain on disk, so
-            // there is always a way to delete them.
-            if (AppSettings.developerMode(requireContext())
-                    || Recordings.any(requireContext())) {
-                screen.addPreference(link(R.string.settings_delete_recordings,
-                        R.string.settings_delete_recordings_summary,
-                        this::confirmDeleteRecordings));
             }
         }
 
@@ -911,18 +853,6 @@ public final class SettingsActivity extends AppCompatToolbarActivity {
                         // The row is only shown while there is something to
                         // delete, which is now only the case if a plugin is
                         // installed.
-                        rebuild();
-                    });
-        }
-
-        private void confirmDeleteRecordings() {
-            confirm(R.string.settings_delete_recordings_confirm,
-                    R.string.settings_delete_recordings_summary,
-                    R.string.settings_delete, () -> {
-                        final int deleted = Recordings.clear(requireContext());
-                        saidCount(R.plurals.settings_delete_recordings_done, deleted, deleted);
-                        // As with the libraries: with developer mode off, the
-                        // row is no longer needed.
                         rebuild();
                     });
         }

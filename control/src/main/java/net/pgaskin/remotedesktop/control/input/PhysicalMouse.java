@@ -6,18 +6,14 @@ package net.pgaskin.remotedesktop.control.input;
 import android.view.MotionEvent;
 
 /**
- * A real mouse: relative motion, a button mask, and a wheel, none of it run
- * through gesture recognition.
+ * A real mouse or trackpad: relative motion, a button mask, and a wheel.
  *
- * <p>That last part is the whole design. The original feeds a mouse through the
- * <em>touch</em> path, so its buttons go through tap/drag disambiguation, which
- * can only add latency and failure modes to something already unambiguous. Here
- * a mouse is its own producer feeding the same sinks the gesture layer does, so
- * the centre-follow desktop, the edge clamp and the zoom come free and none of
- * the gesture machinery is in the path. Acceleration and momentum go with it:
- * the jerk curve is tuned for a finger that lifts and re-lands, and a mouse is
- * expected to follow the OS pointer profile, which was applied before the
- * event reached us. {@link Config#mouseSpeed} is the one dial.
+ * <p>A trackpad is the same thing here because Android makes it one. From
+ * Android 17 a captured trackpad has its gestures recognised by the system, and
+ * a finger's motion arrives as a mouse's and a two-finger scroll as a wheel's
+ * ({@code View.POINTER_CAPTURE_MODE_RELATIVE}). The speed, the acceleration and
+ * the scroll direction are the system's settings, applied before the event
+ * reached us. {@link Config#mouseSpeed} is the one dial.
  *
  * <p>{@code View.requestPointerCapture()} delivers <em>relative</em> deltas and
  * stops the local pointer leaving the window, which is what a remote desktop
@@ -42,6 +38,8 @@ public final class PhysicalMouse {
     private static final int BUTTON_TERTIARY = 4;
     private static final int BUTTON_BACK = 8;
     private static final int BUTTON_FORWARD = 16;
+
+    private static final float SWIPE_NOTCH_DP = 64;
 
     private final Config cfg;
     private final MouseSink sink;
@@ -120,14 +118,14 @@ public final class PhysicalMouse {
         seen = true;
         final float sign = cfg.naturalScrolling ? -1.0f : 1.0f;
         // Android's vertical axis is positive *up*; the wheel buttons count
-        // down, as the gesture layer's do.
+        // down.
         wheel.add(hscroll * sign, -vscroll * sign, cfg.mouseWheelStep);
     }
 
     /**
      * The mouse is gone: the window lost focus, or the session left the screen.
      * Everything it holds is held <em>there</em>, so it is let go of, on the
-     * same argument as {@link TouchRouter#cancel}.
+     * same argument as {@link TouchPanel#cancelAll}.
      */
     public void cancel() {
         havePosition = false;
@@ -188,6 +186,16 @@ public final class PhysicalMouse {
         return true;
     }
 
+    /**
+     * A two-finger scroll on a trackpad that is not captured, which Android
+     * delivers as a fake finger with the distance beside it, in pixels. As many
+     * pixels as {@code ViewConfiguration} has a notch of the wheel scroll.
+     */
+    private void swipe(float dx, float dy) {
+        final float notch = cfg.dp(SWIPE_NOTCH_DP);
+        scroll(dx / notch, -dy / notch);
+    }
+
     /** An uncaptured mouse hovering over the view, plus its wheel. */
     public boolean onGenericMotionEvent(MotionEvent ev) {
         if (!isMouse(ev)) {
@@ -220,12 +228,28 @@ public final class PhysicalMouse {
 
     /**
      * An uncaptured mouse with a button down, which Android delivers as
-     * <em>touch</em>. Taking it here is what keeps a mouse out of the gesture
-     * layer.
+     * <em>touch</em>. Taking it here is what keeps a mouse out of the
+     * {@link TouchPanel}.
      */
     public boolean onTouchEvent(MotionEvent ev) {
         if (!isMouse(ev)) {
             return false;
+        }
+        switch (ev.getClassification()) {
+            case MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE -> {
+                for (int h = 0; h < ev.getHistorySize(); h++) {
+                    swipe(ev.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE, h),
+                            ev.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE, h));
+                }
+                swipe(ev.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE),
+                        ev.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE));
+                return true;
+            }
+            case MotionEvent.CLASSIFICATION_PINCH -> {
+                return true; // two fake fingers, and neither is a pointer
+            }
+            default -> {
+            }
         }
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {

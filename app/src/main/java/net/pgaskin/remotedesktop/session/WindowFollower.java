@@ -95,9 +95,9 @@ public final class WindowFollower {
      * desktop is drawn in, so a desktop of this size maps one pixel to one pixel
      * at scale 1.
      *
-     * <p>Deliberately not the viewport's content rect, which shrinks for the
-     * extension keyboard and the IME: those come and go several times a minute,
-     * and resizing the desktop for each would make it unusable.
+     * <p>Deliberately not the viewport's content rect, which shrinks for an
+     * input method: that comes and goes, and resizing the desktop for it would
+     * make it unusable.
      *
      * <p>Public because the connection panel offers the same sizes as choices,
      * and the two must agree.

@@ -6,7 +6,6 @@ package net.pgaskin.remotedesktop.control.input;
 import android.view.KeyEvent;
 
 import java.util.Arrays;
-import java.util.function.IntConsumer;
 
 /**
  * A real keyboard (Bluetooth, USB, or the one built into a dock) turned into
@@ -153,26 +152,19 @@ public final class PhysicalKeyboard {
     }
 
     /**
-     * A key came up. Returns the keysym that was released, or {@code 0} if this
-     * keyboard was not holding that key. That is also how a reserved key's up
-     * is refused as its down was, and how a key held across a
-     * {@link #releaseAll()} avoids releasing twice.
-     *
-     * <p>The keysym rather than a {@code boolean} because the caller has one
-     * more thing to do with it: a key typed here consumes a one-shot modifier
-     * armed on the extension row, and a <em>modifier</em> typed here must not
-     * ({@link #isModifier}).
+     * A key came up. Returns whether this keyboard was holding it, which is how
+     * a reserved key's up is refused as its down was, and how a key held across
+     * a {@link #releaseAll()} avoids releasing twice.
      */
-    public int keyUp(int keyCode) {
+    public boolean keyUp(int keyCode) {
         if (keyCode < 0 || keyCode >= held.length || held[keyCode] == 0) {
-            return 0;
+            return false;
         }
-        final int keysym = held[keyCode];
         held[keyCode] = 0;
         heldCount--;
         sink.keyUp(KeySink.ID_SYSTEM_KEYBOARD + keyCode);
         changed();
-        return keysym;
+        return true;
     }
 
     /**
@@ -219,19 +211,6 @@ public final class PhysicalKeyboard {
     }
 
     /**
-     * Whether a keysym is one of the modifiers the extension keyboard also has,
-     * which is the one thing the two keyboards have to agree about: a key typed
-     * on this one consumes a one-shot modifier armed on that one, and a modifier
-     * typed on this one must not.
-     */
-    static boolean isModifier(int keysym) {
-        return keysym == Keysym.SHIFT_L || keysym == Keysym.SHIFT_R
-                || keysym == Keysym.CONTROL_L || keysym == Keysym.CONTROL_R
-                || keysym == Keysym.ALT_L || keysym == Keysym.SUPER_L
-                || keysym == Keysym.SUPER_R || keysym == Keysym.ISO_LEVEL3_SHIFT;
-    }
-
-    /**
      * Let go of every key this keyboard is holding at the far end: a key held
      * when the host is switched away from never gets an up, and a stuck Ctrl at
      * the far end is indistinguishable from a broken keyboard.
@@ -256,31 +235,18 @@ public final class PhysicalKeyboard {
     // ---- the Android adapter ----------------------------------------------
 
     /**
-     * A {@code KeyEvent} from a real keyboard. Returns whether it was consumed;
-     * {@code typed} is handed the keysym of each non-modifier key as it is
-     * released, which is what the extension row's one-shot modifiers and its
-     * info bar are waiting for.
+     * A {@code KeyEvent} from a real keyboard. Returns whether it was consumed.
      *
      * <p>{@code ev::getUnicodeChar} rather than a cached {@code KeyCharacterMap}
      * because the map belongs to the device the event came from, and two
      * keyboards with two layouts can be connected at once.
      */
-    public boolean onKeyEvent(KeyEvent ev, IntConsumer typed) {
-        switch (ev.getAction()) {
-            case KeyEvent.ACTION_DOWN -> {
-                return keyDown(ev.getKeyCode(), ev.getMetaState(),
-                        ev.getRepeatCount(), (keyCode, meta) -> ev.getUnicodeChar(meta));
-            }
-            case KeyEvent.ACTION_UP -> {
-                final int keysym = keyUp(ev.getKeyCode());
-                if (keysym != 0 && !isModifier(keysym)) {
-                    typed.accept(keysym);
-                }
-                return keysym != 0;
-            }
-            default -> {
-                return false;
-            }
-        }
+    public boolean onKeyEvent(KeyEvent ev) {
+        return switch (ev.getAction()) {
+            case KeyEvent.ACTION_DOWN -> keyDown(ev.getKeyCode(), ev.getMetaState(),
+                    ev.getRepeatCount(), (keyCode, meta) -> ev.getUnicodeChar(meta));
+            case KeyEvent.ACTION_UP -> keyUp(ev.getKeyCode());
+            default -> false;
+        };
     }
 }

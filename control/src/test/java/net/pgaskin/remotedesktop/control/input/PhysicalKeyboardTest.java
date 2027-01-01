@@ -63,7 +63,7 @@ public class PhysicalKeyboardTest {
 
     /** What the far end was told, as {@code key down a} / {@code key up a}. */
     private static Harness kb() {
-        return Harness.improved().withPhysicalKeys().reset();
+        return new Harness().reset();
     }
 
     private static void down(Harness h, int keyCode, int meta) {
@@ -237,7 +237,7 @@ public class PhysicalKeyboardTest {
         final Harness h = kb();
         for (int keyCode : new int[]{BACK, VOL_UP, NUM_LOCK}) {
             assertFalse("down " + keyCode, h.physicalKeys.keyDown(keyCode, 0, 0, US));
-            assertEquals("up " + keyCode, 0, h.physicalKeys.keyUp(keyCode));
+            assertFalse("up " + keyCode, h.physicalKeys.keyUp(keyCode));
         }
         assertEquals(List.of(), h.keys);
     }
@@ -276,7 +276,7 @@ public class PhysicalKeyboardTest {
         assertEquals(0, h.held.size());
         // A late up for a key already released is not a second release, which is
         // what would arrive when the window comes back and the key is let go.
-        assertEquals(0, h.physicalKeys.keyUp(B));
+        assertFalse(h.physicalKeys.keyUp(B));
         assertEquals(3 + 3, h.keys.size());
     }
 
@@ -296,9 +296,7 @@ public class PhysicalKeyboardTest {
 
     /**
      * The right-hand modifiers are keys of their own at the far end, which is
-     * what Android says they are and what every backend here can carry. They
-     * are still modifiers, or one of them would spend a one-shot armed on the
-     * extension row.
+     * what Android says they are and what every backend here can carry.
      */
     @Test
     public void theRightHandModifiersAreTheirOwnKeys() {
@@ -309,9 +307,6 @@ public class PhysicalKeyboardTest {
         assertEquals(List.of("key down Shift_R", "key up Shift_R",
                 "key down Ctrl_R", "key up Ctrl_R",
                 "key down Super_R", "key up Super_R"), h.keys);
-        assertTrue(PhysicalKeyboard.isModifier(Keysym.SHIFT_R));
-        assertTrue(PhysicalKeyboard.isModifier(Keysym.CONTROL_R));
-        assertTrue(PhysicalKeyboard.isModifier(Keysym.SUPER_R));
     }
 
     /**
@@ -326,33 +321,6 @@ public class PhysicalKeyboardTest {
         assertEquals(List.of("key down F13", "key up F13"), h.keys);
         assertEquals(0, h.held.size());
         assertEquals(0, h.physicalKeys.heldCount());
-    }
-
-    // ---- the two keyboards are one keyboard --------------------------------
-
-    /**
-     * The cross-keyboard merge from the other side. The extension row holds Ctrl
-     * (its main purpose) and the character comes from the physical keyboard,
-     * exactly as it comes from the system IME.
-     */
-    @Test
-    public void aRowModifierAndAPhysicalKeyMeetAtTheFarEnd() {
-        final Harness h = Harness.improved().withKeyboard().withPhysicalKeys().reset();
-        // Ctrl is the second key of the row's first group.
-        h.down(0, 150, 1000).up(0);
-        assertEquals(List.of("key down Ctrl"), h.keys);
-        tap(h, C, 0);
-        assertEquals(List.of("key down Ctrl", "key down c", "key up c"), h.keys);
-    }
-
-    @Test
-    public void aModifierOnThisKeyboardDoesNotConsumeAOneShotOnTheRow() {
-        // isModifier is what the caller asks; the row's one-shot survives a
-        // Shift pressed here and is spent by the character that follows.
-        assertTrue(PhysicalKeyboard.isModifier(Keysym.CONTROL_L));
-        assertTrue(PhysicalKeyboard.isModifier(Keysym.ISO_LEVEL3_SHIFT));
-        assertFalse(PhysicalKeyboard.isModifier('c'));
-        assertFalse(PhysicalKeyboard.isModifier(Keysym.RETURN));
     }
 
     // ---- the mask itself ---------------------------------------------------

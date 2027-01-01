@@ -3,28 +3,21 @@
 
 package net.pgaskin.remotedesktop;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import androidx.appcompat.app.AlertDialog;
 
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.color.MaterialColors;
-import com.google.android.material.radiobutton.MaterialRadioButton;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.ContextThemeWrapper;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.RadioGroup;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -32,7 +25,6 @@ import android.widget.Toast;
 import net.pgaskin.remotedesktop.backend.Backend;
 import net.pgaskin.remotedesktop.backend.Backends;
 import net.pgaskin.remotedesktop.backend.DesktopSizes;
-import net.pgaskin.remotedesktop.control.input.TapRegions;
 import net.pgaskin.remotedesktop.session.SessionView;
 
 import java.util.Map;
@@ -189,6 +181,7 @@ public final class SessionActivity extends Activity
         inputPrefs = InputSettings.prefs(this).getAll();
         view = new SessionView(this, session.backend(), this,
                 InputSettings.config(this, getResources().getDisplayMetrics().density));
+        captureKeyboard();
         // The connection's own options rather than the backend's: an app option
         // is not part of a backend's schema, so `Options.forConnection` drops
         // it. A session from the command line reads it from the same --es
@@ -217,34 +210,14 @@ public final class SessionActivity extends Activity
         prompts = new PromptDialogs(this, dialogs, this, connection != null);
         session.attach(view, prompts);
         // Leaving this screen ends the connection, so back asks the same
-        // question as the disconnect region. Registered only once there is a
-        // session; the message screens keep the default back. Before API 33
-        // there is no dispatcher, and onBackPressed checks the flag instead.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::disconnectRequested);
-        } else {
-            backDisconnects = true;
-        }
+        // question as the disconnect button. Registered only once there is a
+        // session; the message screens keep the default back.
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::disconnectRequested);
         askAboutNotifications();
         if (started) {
             session.backend().focus(true);
             session.onScreen(true);
-        }
-    }
-
-    /** Whether back asks to disconnect, before API 33. */
-    private boolean backDisconnects;
-
-    // Only acts before API 33, where back gestures still call it.
-    @Override
-    @SuppressLint("GestureBackNavigation")
-    @SuppressWarnings("deprecation")
-    public void onBackPressed() {
-        if (backDisconnects) {
-            disconnectRequested();
-        } else {
-            super.onBackPressed();
         }
     }
 
@@ -315,9 +288,6 @@ public final class SessionActivity extends Activity
             return;
         }
         view.setHudVisible(hudWanted());
-        // An app preference, not an input one, so it is applied before the
-        // input preference comparison below.
-        view.applyKeyList();
         final Map<String, ?> stored = InputSettings.prefs(this).getAll();
         if (stored.equals(inputPrefs)) {
             return;
@@ -325,6 +295,20 @@ public final class SessionActivity extends Activity
         inputPrefs = stored;
         view.applySettings(InputSettings.config(this,
                 getResources().getDisplayMetrics().density));
+        captureKeyboard();
+    }
+
+    /**
+     * Ask for the keys the system would act on itself (the Windows key above
+     * all), or give them back. It is the window's, for as long as it has the
+     * focus, and a few stay the system's regardless.
+     */
+    private void captureKeyboard() {
+        final WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        if (attributes.hasKeyboardCapture() != view.config().keyboardCapture) {
+            attributes.setKeyboardCaptureEnabled(view.config().keyboardCapture);
+            getWindow().setAttributes(attributes);
+        }
     }
 
     /** The HUD setting, or {@code --ez hud true} for one session. */
@@ -485,8 +469,7 @@ public final class SessionActivity extends Activity
      * only seeing or stopping it from the notification shade is lost.
      */
     private void askAboutNotifications() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
@@ -654,7 +637,7 @@ public final class SessionActivity extends Activity
     // ---- SessionView.Host ---------------------------------------------------
 
     /**
-     * Both ways out of a session, the tap region and the back gesture, share
+     * Both ways out of a session, the toolbar and the back gesture, share
      * one dialog however many times either is used: back is easy to repeat, and
      * stacked copies of the dialog would each need answering.
      */
@@ -842,26 +825,21 @@ public final class SessionActivity extends Activity
 
     @Override
     public void disconnected() {
-        // Declined at a prompt, or disconnected by the user from the region,
+        // Declined at a prompt, or disconnected by the user from the toolbar,
         // the back gesture, or the notification's button.
         if (declined || (session != null && session.leaving())) {
             leave();
         }
     }
 
-    // ---- the paste key -----------------------------------------------------
+    // ---- pasting -----------------------------------------------------------
 
     @Override
-    public void confirmPaste(int characters, String heldModifiers, Runnable proceed) {
-        final StringBuilder msg = new StringBuilder();
-        if (!heldModifiers.isEmpty()) {
-            msg.append(getString(R.string.paste_modifiers, heldModifiers)).append("\n\n");
-        }
-        msg.append(getResources().getQuantityString(R.plurals.paste_confirm,
-                characters, characters));
+    public void confirmPaste(int characters, Runnable proceed) {
         dialogs.track(Dialogs.builder(this)
                 .setTitle(R.string.paste_title)
-                .setMessage(msg.toString())
+                .setMessage(getResources().getQuantityString(R.plurals.paste_confirm,
+                        characters, characters))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.paste_confirm_yes, (d, w) -> proceed.run())
                 .show());
@@ -870,93 +848,6 @@ public final class SessionActivity extends Activity
     @Override
     public void nothingToPaste() {
         Toast.makeText(this, R.string.paste_empty, Toast.LENGTH_SHORT).show();
-    }
-
-    // ---- controls hint ----------------------------------------------------
-
-    /**
-     * Explain the controls once, on the first frame: the choice between the
-     * toolbar and the four tap regions, which nothing on screen otherwise
-     * reveals.
-     *
-     * <p>The dialog does not dim the screen behind it, because the toolbar and
-     * the highlighted bands it explains are underneath.
-     */
-    @Override
-    public void firstFrame() {
-        if (view == null || !AppSettings.regionHints(this)) {
-            return;
-        }
-        final MaterialCheckBox never = Dialogs.checkBox(this, R.string.hints_dismiss);
-        final LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(Dialogs.padding(this), Dialogs.dp(this, 8), Dialogs.padding(this), 0);
-
-        // The choice is previewed behind the dialog as it is made, which is
-        // easier to judge than a description.
-        final RadioGroup choices = new RadioGroup(this);
-        final String[] values = {AppSettings.CONTROLS_TOOLBAR, AppSettings.CONTROLS_REGIONS,
-                AppSettings.CONTROLS_BOTH};
-        final int[] labels = {R.string.controls_toolbar, R.string.controls_regions,
-                R.string.controls_both};
-        final String chosen = AppSettings.controls(this);
-        for (int i = 0; i < values.length; i++) {
-            final MaterialRadioButton b = new MaterialRadioButton(
-                    new ContextThemeWrapper(this, R.style.ThemeOverlay_RemoteDesktop_Dialog));
-            b.setId(i + 1);
-            b.setText(labels[i]);
-            b.setChecked(values[i].equals(chosen));
-            choices.addView(b);
-        }
-        choices.setOnCheckedChangeListener((g, id) -> {
-            AppSettings.setControls(this, values[id - 1]);
-            previewControls();
-        });
-        box.addView(choices);
-        box.addView(never);
-        previewControls();
-
-        final AlertDialog dialog = Dialogs.builder(this)
-                .setTitle(R.string.hints_title)
-                .setMessage(R.string.hints_message)
-                .setView(box)
-                .setPositiveButton(android.R.string.ok, null)
-                .create();
-        final android.view.Window w = dialog.getWindow();
-        if (w != null) {
-            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        }
-        // Through the tracker, not on the builder: the tracker sets the
-        // dialog's dismiss listener, and a dialog has only one, so a listener
-        // set on the builder was replaced (which left the bands lit for the rest
-        // of the session and "Do not show this again" without effect).
-        // The choice is saved as it is made, whether or not the box is ticked:
-        // the checkbox only controls whether the dialog is shown again.
-        dialogs.track(dialog, d -> {
-            if (never.isChecked()) {
-                AppSettings.setRegionHints(this, false);
-            }
-            if (view != null) {
-                view.setRegionHints(null);
-            }
-        });
-        dialog.show();
-    }
-
-    /**
-     * Preview the current choice with the dialog still open: the toolbar appears
-     * at its saved position, and the bands are highlighted or cleared.
-     */
-    private void previewControls() {
-        if (view == null) {
-            return;
-        }
-        view.applyControls();
-        view.setRegionHints(AppSettings.regionsShown(this) ? Map.of(
-                TapRegions.DISCONNECT, getString(R.string.hints_region_disconnect),
-                TapRegions.INFORMATION, getString(R.string.hints_region_information),
-                TapRegions.KEYBOARD, getString(R.string.hints_region_keyboard),
-                TapRegions.MOUSE, getString(R.string.hints_region_mouse)) : null);
     }
 
     /**

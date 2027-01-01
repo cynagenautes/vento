@@ -34,8 +34,8 @@
 
     <!--
         The message a session ends with, and two actions: reconnect, and open
-        the log the message is the last line of. Buttons rather than an
-        unmarked tap region, so each action has a visible touch target.
+        the log the message is the last line of. Buttons, so each
+        action has a visible touch target.
     -->
     <LinearLayout
         android:id="@+id/status_panel"

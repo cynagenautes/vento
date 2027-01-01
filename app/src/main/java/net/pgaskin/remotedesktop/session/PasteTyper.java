@@ -3,7 +3,6 @@
 
 package net.pgaskin.remotedesktop.session;
 
-import net.pgaskin.remotedesktop.control.input.ExtensionKeyboard;
 import net.pgaskin.remotedesktop.control.input.KeySink;
 import net.pgaskin.remotedesktop.control.input.Keysym;
 import net.pgaskin.remotedesktop.control.input.Scheduler;
@@ -13,10 +12,9 @@ import net.pgaskin.remotedesktop.control.input.Scheduler;
  * one at a time as key presses, rather than as a Ctrl+V that assumes the far
  * end has a synced clipboard and pastes with that shortcut.
  *
- * <p>Two cases need confirmation first, because typed text cannot be undone
- * from here: a lot of text, and a modifier locked on the extension row. The
- * view cannot show dialogs, so confirmation is a callback, and this class only
- * decides when to ask.
+ * <p>A lot of text needs confirmation first, because typed text cannot be undone
+ * from here. The view cannot show dialogs, so confirmation is a callback, and
+ * this class only decides when to ask.
  */
 final class PasteTyper {
 
@@ -25,10 +23,8 @@ final class PasteTyper {
         /**
          * Ask for confirmation before typing anything. Run {@code proceed} if
          * confirmed.
-         *
-         * @param heldModifiers the locked ones, "Ctrl + Shift", or empty
          */
-        void ask(int characters, String heldModifiers, Runnable proceed);
+        void ask(int characters, Runnable proceed);
     }
 
     private static final int CONFIRM_CHARS = 250; // longer is worth confirming first
@@ -53,38 +49,19 @@ final class PasteTyper {
     /**
      * Type {@code text}, asking for confirmation first if needed.
      *
-     * @param text            the clipboard text, or null or empty for none
-     * @param lockedModifiers {@link #lockedModifiers} for the extension row
+     * @param text the clipboard text, or null or empty for none
      */
-    void paste(String text, String lockedModifiers) {
+    void paste(String text) {
         if (text == null || text.isEmpty()) {
             nothingToPaste.run();
             return;
         }
-        // A locked modifier is held at the far end while it is locked, so every
-        // character of the paste would arrive as a shortcut, at any length.
-        // One-shot modifiers do not matter: the row releases them as soon as
-        // the paste key fires.
         final int chars = text.codePointCount(0, text.length());
-        if (chars > CONFIRM_CHARS || !lockedModifiers.isEmpty()) {
-            confirm.ask(chars, lockedModifiers, () -> typeOut(text));
+        if (chars > CONFIRM_CHARS) {
+            confirm.ask(chars, () -> typeOut(text));
         } else {
             typeOut(text);
         }
-    }
-
-    /** The locked modifiers, in row order, as "Ctrl + Shift"; empty if none. */
-    static String lockedModifiers(ExtensionKeyboard keyboard) {
-        final StringBuilder sb = new StringBuilder();
-        for (ExtensionKeyboard.Key m : keyboard.modifiers()) {
-            if (keyboard.sticky(m) == ExtensionKeyboard.Sticky.LOCKED) {
-                if (sb.length() > 0) {
-                    sb.append(" + ");
-                }
-                sb.append(m.label());
-            }
-        }
-        return sb.toString();
     }
 
     /**
