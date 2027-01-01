@@ -13,6 +13,7 @@ This fork is for devices with a physical keyboard and trackpad, and requires And
 - Physical keyboard, mouse, and trackpad support, including the Windows key and other system shortcuts (see [here](./control/README.md) for more info).
 - Touch input is sent as touches with FreeRDP, and as the left mouse button otherwise.
 - Custom desktop size, and display scale with FreeRDP.
+- Lowers the display's refresh rate to 30 fps during RDP sessions to save power (optional).
 - Material Design 3.
 - Multi-window support.
 

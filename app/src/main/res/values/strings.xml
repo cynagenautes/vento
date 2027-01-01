@@ -120,6 +120,8 @@
     <string name="settings_hud_summary">Show cursor, viewport, gesture, and rendering debug information.</string>
     <string name="settings_keep_awake">Keep screen on</string>
     <string name="settings_keep_awake_summary">Disable the screen timeout while connected.</string>
+    <string name="settings_rdp_frame_limit">Limit RDP to 30 fps</string>
+    <string name="settings_rdp_frame_limit_summary">Save power by lowering the display\'s refresh rate while connected, since Windows sends at most 30 fps by default. The cursor is less smooth.</string>
     <string name="settings_immersive">Full screen</string>
     <string name="settings_immersive_summary">Hide the system bars while connected.</string>
     <string name="settings_private_ime">Treat the desktop as a password field</string>

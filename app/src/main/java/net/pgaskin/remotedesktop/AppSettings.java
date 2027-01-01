@@ -22,6 +22,7 @@ public final class AppSettings {
 
     public static final String KEY_HUD = "hud";                 // the diagnostic readout
     public static final String KEY_KEEP_AWAKE = "keepAwake";
+    public static final String KEY_RDP_FRAME_LIMIT = "rdpFrameLimit";
     public static final String KEY_IMMERSIVE = "immersive";     // hide the system bars
     public static final String KEY_PRIVATE_IME = "privateIme";  // the desktop as a password field
     public static final String KEY_PREVIEWS = "previews";       // a picture on the home card
@@ -53,6 +54,7 @@ public final class AppSettings {
         final Map<String, Object> m = new LinkedHashMap<>();
         m.put(KEY_HUD, false);
         m.put(KEY_KEEP_AWAKE, true);
+        m.put(KEY_RDP_FRAME_LIMIT, true);
         m.put(KEY_IMMERSIVE, true);
         m.put(KEY_PRIVATE_IME, true);
         m.put(KEY_PREVIEWS, true);
@@ -97,6 +99,11 @@ public final class AppSettings {
 
     public static boolean keepAwake(Context ctx) {
         return get(ctx, KEY_KEEP_AWAKE);
+    }
+
+    /** Whether an RDP desktop is shown at {@link SessionActivity#RDP_FRAME_RATE}. */
+    public static boolean rdpFrameLimit(Context ctx) {
+        return get(ctx, KEY_RDP_FRAME_LIMIT);
     }
 
     public static boolean immersive(Context ctx) {

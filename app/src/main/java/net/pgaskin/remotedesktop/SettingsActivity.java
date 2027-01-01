@@ -387,6 +387,9 @@ public final class SettingsActivity extends AppCompatToolbarActivity {
                     R.string.settings_hud_summary, false));
             screen.addPreference(switchPref(AppSettings.KEY_KEEP_AWAKE,
                     R.string.settings_keep_awake, R.string.settings_keep_awake_summary, true));
+            screen.addPreference(switchPref(AppSettings.KEY_RDP_FRAME_LIMIT,
+                    R.string.settings_rdp_frame_limit,
+                    R.string.settings_rdp_frame_limit_summary, true));
             screen.addPreference(switchPref(AppSettings.KEY_IMMERSIVE,
                     R.string.settings_immersive, R.string.settings_immersive_summary, true));
             screen.addPreference(switchPref(AppSettings.KEY_PRIVATE_IME,

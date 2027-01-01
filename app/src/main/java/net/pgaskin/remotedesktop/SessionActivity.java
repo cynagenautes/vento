@@ -28,6 +28,7 @@ import net.pgaskin.remotedesktop.backend.DesktopSizes;
 import net.pgaskin.remotedesktop.session.SessionView;
 
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The screen for one connection.
@@ -288,6 +289,7 @@ public final class SessionActivity extends Activity
             return;
         }
         view.setHudVisible(hudWanted());
+        limitFrameRate();
         final Map<String, ?> stored = InputSettings.prefs(this).getAll();
         if (stored.equals(inputPrefs)) {
             return;
@@ -309,6 +311,35 @@ public final class SessionActivity extends Activity
             attributes.setKeyboardCaptureEnabled(view.config().keyboardCapture);
             getWindow().setAttributes(attributes);
         }
+    }
+
+    /** What a Windows RDP server sends at most, unless its registry says otherwise. */
+    static final float RDP_FRAME_RATE = 30;
+
+    /** The ids of the backends which speak RDP. */
+    private static final Set<String> RDP_BACKENDS = Set.of("freerdp", "rdp");
+
+    /**
+     * Ask for a display no faster than the desktop it shows, to save power, and
+     * only while an RDP one is connected: everything else, this screen while it
+     * connects included, is left to the system.
+     *
+     * <p>A preference, as a video player's is. The system picks a mode the
+     * display has, and another window on the screen may want a faster one. The
+     * boost it gives a window that is touched is turned off with it, or every
+     * touch would raise the rate again.
+     */
+    private void limitFrameRate() {
+        final boolean limit = AppSettings.rdpFrameLimit(this)
+                && RDP_BACKENDS.contains(backendId())
+                && session.state() == Backend.State.CONNECTED;
+        final float rate = limit ? RDP_FRAME_RATE : View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT;
+        if (Float.compare(view.getRequestedFrameRate(), rate) == 0) {
+            return;
+        }
+        view.setRequestedFrameRate(rate);
+        getWindow().setFrameRateBoostOnTouchEnabled(!limit);
+        view.invalidate(); // a view asks when it draws
     }
 
     /** The HUD setting, or {@code --ez hud true} for one session. */
@@ -375,6 +406,7 @@ public final class SessionActivity extends Activity
         if (statusPanel == null) {
             return;
         }
+        limitFrameRate();
         final Session.Status s = Session.Status.of(this, state, detail);
         final int panel = s.text().isEmpty() ? View.GONE : View.VISIBLE;
         statusText.setText(s.text());
