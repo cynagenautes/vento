@@ -350,6 +350,9 @@ pub struct Decoder {
     output: Output,
     /// Frames fed for their planes whose pictures have not come out yet.
     owed: u32,
+    /// The output buffer whose planes are lent out, kept from the codec until
+    /// the next frame is fed.
+    lent: Option<usize>,
 }
 
 impl Decoder {
@@ -397,6 +400,7 @@ impl Decoder {
             full_range: false,
             output: Output::new(),
             owed: 0,
+            lent: None,
         })
     }
 
@@ -413,6 +417,10 @@ impl Decoder {
     /// decoder takes each for a whole one, and decodes the parts of a key
     /// frame as two broken pictures, or none.
     fn feed(&mut self, data: &[u8]) -> bool {
+        // First, since starting over or flushing takes every buffer back.
+        if let Some(index) = self.lent.take() {
+            self.release(index);
+        }
         loop {
             let index = unsafe { AMediaCodec_dequeueInputBuffer(self.codec.raw(), FRAME_TIMEOUT_US) };
             if index < 0 {
@@ -532,6 +540,11 @@ impl Decoder {
         true
     }
 
+    /// The output buffer at `index` back to the codec, undrawn.
+    fn release(&mut self, index: usize) {
+        unsafe { AMediaCodec_releaseOutputBuffer(self.codec.raw(), index, false) };
+    }
+
     /// The next decoded buffer's index, or a negative number when there is
     /// none waiting.
     fn next_buffer(&mut self, info: &mut BufferInfo, timeout: i64) -> isize {
@@ -572,13 +585,16 @@ impl Decoder {
             if next < 0 {
                 break;
             }
-            unsafe { AMediaCodec_releaseOutputBuffer(self.codec.raw(), index as usize, false) };
+            self.release(index as usize);
             index = next;
             info = newer;
         }
-        self.take_buffer(index as usize, &info, &mut |frame, output| {
-            output.write(frame, out, width, height, changed)
-        });
+        if let Some((buffer, size)) = self.read_buffer(index as usize, &info) {
+            // SAFETY: the codec's until the buffer is released, below.
+            let frame = self.frame(unsafe { std::slice::from_raw_parts(buffer, size) });
+            self.output.write(&frame, out, width, height, changed);
+        }
+        self.release(index as usize);
         true
     }
 
@@ -587,32 +603,49 @@ impl Decoder {
     /// picture per frame, none passed over. A wait that runs out leaves its
     /// picture owed, and an owed picture is the frame before's, so it is
     /// released unread when it comes rather than handed over as this frame's.
-    fn planes_next(&mut self, planes: &mut dyn FnMut(&Frame<'_>)) -> bool {
+    fn planes_next(&mut self) -> Option<Frame<'_>> {
         loop {
             let mut info = BufferInfo::default();
             let index = self.next_buffer(&mut info, PICTURE_TIMEOUT_US);
             if index < 0 {
                 log::warn!("no picture after {} ms", PICTURE_TIMEOUT_US / 1000);
-                return false;
+                return None;
             }
+            let index = index as usize;
             self.owed = self.owed.saturating_sub(1);
             if self.owed > 0 {
-                unsafe { AMediaCodec_releaseOutputBuffer(self.codec.raw(), index as usize, false) };
+                self.release(index);
                 continue;
             }
-            return self.take_buffer(index as usize, &info, &mut |frame, _| planes(frame));
+            let Some((buffer, size)) = self.read_buffer(index, &info) else {
+                self.release(index);
+                return None;
+            };
+            self.lent = Some(index);
+            self.saw_frame = true;
+            self.fresh = false;
+            // SAFETY: the codec's until the buffer is released, which takes
+            // this decoder, borrowed for as long as the frame is.
+            return Some(self.frame(unsafe { std::slice::from_raw_parts(buffer, size) }));
         }
     }
 
-    /// The decoded buffer at `index`, its format read and its planes handed
-    /// to `picture` with the decoder's [`Output`], and then released. True
-    /// when there was a picture to hand over.
-    fn take_buffer(
-        &mut self,
-        index: usize,
-        info: &BufferInfo,
-        picture: &mut dyn FnMut(&Frame<'_>, &mut Output),
-    ) -> bool {
+    /// The picture in an output buffer's bytes, as the format last read
+    /// describes it: one buffer with all three planes in it.
+    fn frame<'a>(&self, bytes: &'a [u8]) -> Frame<'a> {
+        Frame::one(
+            bytes,
+            self.planes,
+            self.frame_width.max(0) as usize,
+            self.frame_height.max(0) as usize,
+            self.bt709,
+            self.full_range,
+        )
+    }
+
+    /// The decoded buffer at `index`, its format read: where its bytes are
+    /// and how many, until it is released. `None` when it has no picture.
+    fn read_buffer(&mut self, index: usize, info: &BufferInfo) -> Option<(*const u8, usize)> {
         let format = unsafe { AMediaCodec_getBufferFormat(self.codec.raw(), index) };
         if !format.is_null() {
             self.read_format(format);
@@ -627,28 +660,11 @@ impl Decoder {
         // place. It is logged for every no-surface `getOutputBuffer` user.
         let mut size = 0usize;
         let buffer = unsafe { AMediaCodec_getOutputBuffer(self.codec.raw(), index, &mut size) };
-        let readable = !buffer.is_null() && info.size > 0 && self.have_layout;
-        if readable {
-            let bytes = unsafe {
-                std::slice::from_raw_parts(
-                    buffer.add(info.offset.max(0) as usize),
-                    size.saturating_sub(info.offset.max(0) as usize),
-                )
-            };
-            // One buffer with all three planes in it, which is the shape the
-            // descriptor describes.
-            let frame = Frame::one(
-                bytes,
-                self.planes,
-                self.frame_width.max(0) as usize,
-                self.frame_height.max(0) as usize,
-                self.bt709,
-                self.full_range,
-            );
-            picture(&frame, &mut self.output);
+        if buffer.is_null() || info.size <= 0 || !self.have_layout {
+            return None;
         }
-        unsafe { AMediaCodec_releaseOutputBuffer(self.codec.raw(), index, false) };
-        readable
+        let offset = (info.offset.max(0) as usize).min(size);
+        Some((unsafe { buffer.add(offset) }, size - offset))
     }
 
     fn read_format(&mut self, format: *mut AMediaFormat) {
@@ -757,17 +773,12 @@ impl runtime::media::video::Decoder for Decoder {
         true
     }
 
-    fn decode_planes(&mut self, data: &[u8], planes: &mut dyn FnMut(&Frame<'_>)) -> bool {
+    fn decode_planes(&mut self, data: &[u8]) -> Option<Frame<'_>> {
         if self.failed || data.is_empty() || !self.feed(data) {
-            return false;
+            return None;
         }
         self.owed += 1;
-        if !self.planes_next(planes) {
-            return false;
-        }
-        self.saw_frame = true;
-        self.fresh = false;
-        true
+        self.planes_next()
     }
 
     /// The platform's answer for this codec, once there is a picture to have

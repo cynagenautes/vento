@@ -35,11 +35,14 @@ extern "C" {
    at once, but may be called from different threads in turn. */
 typedef struct vento_video_decoder vento_video_decoder;
 
-/* A picture as separate 8-bit 4:2:0 planes, Y then U then V: `width` by
-   `height` samples of Y and half that, rounded up, of U and V, with rows
-   `stride` bytes apart. Every plane has 32 extra bytes on each row and 32
-   extra rows below the picture, for SIMD readers. Owned by the decoder and
-   valid until its next call. */
+/* A picture as 8-bit 4:2:0 planes: `width` by `height` samples of Y and half
+   that, rounded up, of U and V, with rows `stride` bytes apart. Either three
+   planes, Y then U then V (I420), or, with `data[2]` NULL, two: Y, then U and
+   V in pairs (NV12). Each row can be read up to where a picture as wide as
+   the decoder was opened for, or as this one if that is wider, would end with
+   its width rounded up to a multiple of 32, or up to the next row if that is
+   sooner. They may be the decoder's own memory: read only, and valid until it
+   is given another frame or closed. */
 typedef struct vento_video_planes {
     const uint8_t *data[3];
     int32_t stride[3];

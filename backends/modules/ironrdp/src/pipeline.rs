@@ -391,8 +391,7 @@ impl H264Decoder for H264 {
             data
         };
         let decoder = &mut self.streams.get_mut(&surface_id).expect("opened above").decoder;
-        let mut picture = None;
-        let made = decoder.decode_planes(data, &mut |frame| picture = Some(planes(frame)));
+        let picture = decoder.decode_planes(data).map(|frame| planes(&frame));
         let lost = decoder.take_key_frame_request();
         *self.state.hardware.lock().unwrap() = decoder.hardware();
         self.decoded += 1;
@@ -402,10 +401,7 @@ impl H264Decoder for H264 {
         if lost {
             self.ask_restart("the H.264 decoder lost the pictures its stream refers back to");
         }
-        match picture {
-            Some(picture) if made => picture,
-            _ => Err(DecoderError::msg("the decoder made no picture of this frame")),
-        }
+        picture.unwrap_or_else(|| Err(DecoderError::msg("the decoder made no picture of this frame")))
     }
 
     fn supports_yuv420(&self) -> bool {
@@ -437,9 +433,9 @@ impl H264Decoder for H264 {
 
 /// A decoded picture's planes copied into the library's, which owns its
 /// planes and reads them with a stride of its own: the decoders lend theirs
-/// for one call, in whatever layout the decoder left them (NV12's
+/// until the next frame, in whatever layout the decoder left them (NV12's
 /// interleaved chroma off a GPU, MediaCodec's one buffer with three planes
-/// at offsets), as `i420::I420` copies them for FreeRDP.
+/// at offsets).
 fn planes(frame: &Frame<'_>) -> DecoderResult<Yuv420Frame> {
     let (Ok(width), Ok(height)) = (u16::try_from(frame.width), u16::try_from(frame.height)) else {
         return Err(DecoderError::msg("the picture is larger than 65535 pixels a side"));
@@ -517,14 +513,14 @@ mod tests {
             false
         }
 
-        fn decode_planes(&mut self, data: &[u8], planes: &mut dyn FnMut(&Frame<'_>)) -> bool {
+        fn decode_planes(&mut self, data: &[u8]) -> Option<Frame<'_>> {
             self.fed.lock().unwrap().push(data.to_vec());
             self.lost = data.first() == Some(&2);
             if data.first() != Some(&1) && !self.lost {
-                return false;
+                return None;
             }
             // Y 4x2 then NV12 chroma for one row of two pairs.
-            let bytes = [10, 11, 12, 13, 14, 15, 16, 17, 100, 200, 101, 201];
+            let bytes = &[10, 11, 12, 13, 14, 15, 16, 17, 100, 200, 101, 201];
             let at = |offset, col_inc, row_inc, sub| Plane {
                 offset,
                 col_inc,
@@ -532,8 +528,7 @@ mod tests {
                 horiz_subsampling: sub,
                 vert_subsampling: sub,
             };
-            planes(&Frame::one(&bytes, [at(0, 1, 4, 1), at(8, 2, 4, 2), at(9, 2, 4, 2)], 4, 2, true, true));
-            true
+            Some(Frame::one(bytes, [at(0, 1, 4, 1), at(8, 2, 4, 2), at(9, 2, 4, 2)], 4, 2, true, true))
         }
 
         fn hardware(&self) -> Option<bool> {

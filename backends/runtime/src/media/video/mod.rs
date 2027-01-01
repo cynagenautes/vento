@@ -21,7 +21,7 @@
 pub mod bitstream;
 pub mod convert;
 pub mod diff;
-pub mod i420;
+pub mod planes;
 
 pub use diff::Changes;
 
@@ -160,20 +160,20 @@ pub trait Decoder {
         false
     }
 
-    /// One frame decoded and handed to `planes` as the decoder's own planes,
-    /// unconverted: for a caller that does what comes after the decoder
-    /// itself, as FreeRDP does, whose AVC444 makes one picture of two
-    /// decoded ones before it converts anything. True when a picture came
-    /// out and was handed over; the frame is lent for that call alone.
+    /// One frame decoded and its picture returned as the decoder's own
+    /// planes, unconverted: for a caller that does what comes after the
+    /// decoder itself, as FreeRDP does, whose AVC444 makes one picture of two
+    /// decoded ones before it converts anything. The planes are the decoder's
+    /// memory, lent until the next frame is decoded.
     ///
     /// Unlike [`decode`](Decoder::decode), **every** picture is handed
     /// over, one for each frame that makes one and in the order they were
     /// fed: none is passed over for a newer one, since such a caller pairs
-    /// each picture with the frame that made it. False, always, for a
+    /// each picture with the frame that made it. `None`, always, for a
     /// decoder that cannot (the default).
-    fn decode_planes(&mut self, data: &[u8], planes: &mut dyn FnMut(&Frame<'_>)) -> bool {
-        let _ = (data, planes);
-        false
+    fn decode_planes(&mut self, data: &[u8]) -> Option<Frame<'_>> {
+        let _ = data;
+        None
     }
 
     /// [`decode`](Decoder::decode), except that a picture the decoder can

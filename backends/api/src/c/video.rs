@@ -22,18 +22,20 @@
 use std::ffi::{c_char, c_int, c_void};
 use std::sync::Arc;
 
-use runtime::media::video::i420::I420;
-use runtime::media::video::{Changes, Codec, Decoder, Decoders, Hardware};
+use runtime::media::video::{Changes, Codec, Decoder, Decoders, Hardware, planes};
 
 use super::ffi;
 
 /// One decoder as the table hands it out: the platform's decoder, plus the
-/// changed rows and the planes `decode_planes` returns, both kept between
-/// frames so that a frame allocates nothing.
+/// changed rows and the planes `decode_planes` copies into where it cannot
+/// return the decoder's, both kept between frames so that a frame allocates
+/// nothing.
 struct Open {
     decoder: Box<dyn Decoder>,
+    /// The width it was opened for.
+    width: usize,
     changes: Changes,
-    planes: I420,
+    copy: planes::Copy,
 }
 
 /// `decoders` as the table a backend's config carries. The table's `user` is
@@ -100,8 +102,9 @@ unsafe extern "C" fn open(
     match decoder {
         Some(decoder) => Box::into_raw(Box::new(Open {
             decoder,
+            width,
             changes: Changes::new(),
-            planes: I420::new(),
+            copy: planes::Copy::new(),
         })) as *mut ffi::vento_video_decoder,
         None => std::ptr::null_mut(),
     }
@@ -186,23 +189,19 @@ unsafe extern "C" fn decode_planes(
         return false;
     }
     let data = unsafe { std::slice::from_raw_parts(data, len) };
-    let Open {
-        decoder, planes, ..
-    } = open;
-    let mut copied = false;
-    let picture = decoder.decode_planes(data, &mut |frame| copied = planes.copy(frame));
-    if !(picture && copied) {
+    let Some(frame) = open.decoder.decode_planes(data) else {
         return false;
-    }
+    };
+    // Lent until the next frame, by the decoder or by the copy of it.
+    let Some(planes) = planes::lent(&frame, open.width).or_else(|| open.copy.copy(&frame)) else {
+        return false;
+    };
     let out = unsafe { &mut *out };
-    for (i, (data, stride)) in planes.planes().into_iter().enumerate() {
-        out.data[i] = data;
-        // A row of a picture whose sides are ints, plus a margin, fits.
-        out.stride[i] = stride as i32;
-    }
-    let (width, height) = planes.size();
-    out.width = width as c_int;
-    out.height = height as c_int;
+    out.data = planes.data;
+    // A row of a picture whose sides are ints, plus a margin, fits.
+    out.stride = planes.stride.map(|stride| stride as i32);
+    out.width = planes.width as c_int;
+    out.height = planes.height as c_int;
     true
 }
 
@@ -246,6 +245,7 @@ mod tests {
     /// byte as the colour, and reports the hardware setting it was given.
     struct Painter {
         hardware: bool,
+        bytes: Vec<u8>,
     }
 
     impl Decoder for Painter {
@@ -271,17 +271,15 @@ mod tests {
         }
 
         /// A 3x3 picture as NV12: Y counting up from the frame's first
-        /// byte, U and V interleaved after it as 100 + i and 200 + i. A
-        /// first byte of 0 is a 4:4:4 picture, which has no I420.
-        fn decode_planes(
-            &mut self,
-            data: &[u8],
-            planes: &mut dyn FnMut(&runtime::media::video::convert::Frame<'_>),
-        ) -> bool {
+        /// byte, U and V interleaved after it as 100 + i and 200 + i, or
+        /// V first when the frame has a second byte. A first byte of 0 is a
+        /// 4:4:4 picture, which is not handed on.
+        fn decode_planes(&mut self, data: &[u8]) -> Option<runtime::media::video::convert::Frame<'_>> {
             use runtime::media::video::convert::{Frame, Plane};
             let first = data[0];
-            let mut bytes: Vec<u8> = (0..12).map(|i| first.wrapping_add(i)).collect();
-            bytes.extend([100, 200, 101, 201, 102, 202, 103, 203]);
+            self.bytes = (0..12).map(|i| first.wrapping_add(i)).collect();
+            self.bytes.extend([100, 200, 101, 201, 102, 202, 103, 203]);
+            let (u, v) = if data.len() > 1 { (13, 12) } else { (12, 13) };
             let at = |offset, col_inc, row_inc, sub| Plane {
                 offset,
                 col_inc,
@@ -291,15 +289,14 @@ mod tests {
             };
             let sub = if first == 0 { 1 } else { 2 };
             // Y rows four bytes apart, of which three are the picture's.
-            planes(&Frame::one(
-                &bytes,
-                [at(0, 1, 4, 1), at(12, 2, 4, sub), at(13, 2, 4, sub)],
+            Some(Frame::one(
+                &self.bytes,
+                [at(0, 1, 4, 1), at(u, 2, 4, sub), at(v, 2, 4, sub)],
                 3,
                 3,
                 false,
                 false,
-            ));
-            true
+            ))
         }
     }
 
@@ -332,6 +329,7 @@ mod tests {
             (codec == Codec::H264).then(|| {
                 Box::new(Painter {
                     hardware: hardware != Hardware::Off,
+                    bytes: Vec::new(),
                 }) as Box<dyn Decoder>
             })
         }
@@ -378,18 +376,22 @@ mod tests {
             assert!(!t.decode.unwrap()(d, std::ptr::null(), 0, out.as_mut_ptr(), 4, 3, false, changed.as_mut_ptr()));
             assert_eq!(changed, [0; 4]);
 
-            // Planes, deinterleaved into I420 with the header's margin.
+            // NV12 where the decoder left it: two planes, in its own rows.
             let mut p: ffi::vento_video_planes = std::mem::zeroed();
-            assert!(t.decode_planes.unwrap()(d, [10u8].as_ptr(), 1, &mut p));
-            assert_eq!((p.width, p.height), (3, 3));
-            assert!(p.stride.iter().all(|s| *s >= 3 + 32 && (*s as usize).is_multiple_of(64)));
-            assert!(p.data.iter().all(|d| (*d as usize).is_multiple_of(64)));
-            let row = |plane: usize, row: usize, n: usize| {
+            let row = |p: &ffi::vento_video_planes, plane: usize, row: usize, n: usize| {
                 std::slice::from_raw_parts(p.data[plane].add(row * p.stride[plane] as usize), n).to_vec()
             };
-            assert_eq!([row(0, 0, 3), row(0, 1, 3), row(0, 2, 3)], [[10, 11, 12], [14, 15, 16], [18, 19, 20]]);
-            assert_eq!([row(1, 0, 2), row(1, 1, 2)], [[100, 101], [102, 103]]);
-            assert_eq!([row(2, 0, 2), row(2, 1, 2)], [[200, 201], [202, 203]]);
+            assert!(t.decode_planes.unwrap()(d, [10u8].as_ptr(), 1, &mut p));
+            assert_eq!((p.width, p.height), (3, 3));
+            assert_eq!(p.stride, [4, 4, 0]);
+            assert!(p.data[2].is_null());
+            assert_eq!([row(&p, 0, 0, 3), row(&p, 0, 2, 3)], [[10, 11, 12], [18, 19, 20]]);
+            assert_eq!([row(&p, 1, 0, 4), row(&p, 1, 1, 4)], [[100, 200, 101, 201], [102, 202, 103, 203]]);
+            // V before U, copied into three planes.
+            assert!(t.decode_planes.unwrap()(d, [10u8, 0].as_ptr(), 2, &mut p));
+            assert_eq!((p.width, p.height), (3, 3));
+            assert_eq!(row(&p, 0, 1, 3), [14, 15, 16]);
+            assert_eq!([row(&p, 1, 0, 2), row(&p, 2, 1, 2)], [[200, 201], [102, 103]]);
             assert!(!t.decode_planes.unwrap()(d, [0u8].as_ptr(), 1, &mut p));
             assert!(!t.decode_planes.unwrap()(d, std::ptr::null(), 0, &mut p));
 

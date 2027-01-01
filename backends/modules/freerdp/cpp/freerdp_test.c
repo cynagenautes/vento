@@ -710,6 +710,113 @@ static void testH264(void) {
     vento_h264_release(&v);
 }
 
+/* ---- the pictures the library converts ---------------------------------- */
+
+/* 72 is not a multiple of 32, so AVC444v2 reads its rows past their edge. */
+enum { PICTURE_W = 72, PICTURE_H = 50, PICTURE_STRIDE = 128, PICTURE_ROW = 96 };
+
+static vento_video_planes lentPlanes;
+static H264_CONTEXT *lentTo;
+static bool clearedFirst;
+
+static bool lendPlanes(vento_video_decoder *d, const uint8_t *data, size_t len,
+                       vento_video_planes *out) {
+    (void) d, (void) data, (void) len;
+    clearedFirst = clearedFirst && lentTo->pYUVData[0] == NULL;
+    *out = lentPlanes;
+    return true;
+}
+
+/* A plane as little as vento/video.h promises of one: nothing after what may
+   be read of its last row, for the sanitizer to see a read past it. */
+static uint8_t *plane(int rows, int row) {
+    const size_t size = (size_t) (rows - 1) * PICTURE_STRIDE + (size_t) row;
+    uint8_t *p = malloc(size);
+    for (size_t i = 0; i < size; i++) {
+        p[i] = (uint8_t) (rand() >> 7);
+    }
+    return p;
+}
+
+static void convert(H264_CONTEXT *h264, int kind, uint32_t *out) {
+    static const BYTE frame[4] = {0, 0, 0, 1};
+    const UINT32 step = PICTURE_W * 4;
+    /* One at the far corner, and one that begins and ends off the vectors. */
+    const RECTANGLE_16 rects[] = {{2, 2, 36, 20}, {38, 16, PICTURE_W, PICTURE_H}};
+    memset(out, 0, (size_t) step * PICTURE_H);
+    const INT32 rc = kind == 0
+            ? avc420_decompress(h264, frame, sizeof(frame), (BYTE *) out, PIXEL_FORMAT_RGBX32,
+                                step, PICTURE_W, PICTURE_H, rects, 2)
+            /* Both pictures: the main one, and the one with the rest of the
+               chroma. */
+            : avc444_decompress(h264, 0, rects, 2, frame, sizeof(frame), rects, 2, frame,
+                                sizeof(frame), (BYTE *) out, PIXEL_FORMAT_RGBX32, step,
+                                PICTURE_W, PICTURE_H,
+                                kind == 1 ? RDPGFX_CODECID_AVC444 : RDPGFX_CODECID_AVC444v2);
+    CHECK(rc >= 0);
+}
+
+/* The same picture as NV12 and as I420 is the same on screen. */
+static void testPictures(void) {
+    const vento_video_decoders table = {
+            .open = fakeOpen, .mode = fakeMode, .decode_planes = lendPlanes, .close = fakeClose};
+    VentoH264 v;
+    CHECK(vento_h264_init(&v, &table));
+
+    const int rows = (PICTURE_H + 1) / 2;
+    uint8_t *y = plane(PICTURE_H, PICTURE_ROW), *uv = plane(rows, PICTURE_ROW);
+    uint8_t *u = plane(rows, PICTURE_ROW / 2), *w = plane(rows, PICTURE_ROW / 2);
+    for (int r = 0; r < rows; r++) {
+        for (int x = 0; x < PICTURE_ROW / 2; x++) {
+            u[r * PICTURE_STRIDE + x] = uv[r * PICTURE_STRIDE + 2 * x];
+            w[r * PICTURE_STRIDE + x] = uv[r * PICTURE_STRIDE + 2 * x + 1];
+        }
+    }
+    const vento_video_planes nv12 = {.data = {y, uv, NULL},
+                                     .stride = {PICTURE_STRIDE, PICTURE_STRIDE, 0},
+                                     .width = PICTURE_W,
+                                     .height = PICTURE_H};
+    const vento_video_planes i420 = {.data = {y, u, w},
+                                     .stride = {PICTURE_STRIDE, PICTURE_STRIDE, PICTURE_STRIDE},
+                                     .width = PICTURE_W,
+                                     .height = PICTURE_H};
+
+    static uint32_t a[PICTURE_W * PICTURE_H], b[PICTURE_W * PICTURE_H];
+    static uint32_t seen[3][PICTURE_W * PICTURE_H];
+    for (int kind = 0; kind < 3; kind++) {
+        vento_h264_enter(&v);
+        H264_CONTEXT *h264 = h264_context_new(FALSE);
+        CHECK(h264 != NULL && h264_context_reset(h264, PICTURE_W, PICTURE_H));
+        vento_h264_leave();
+        lentTo = h264;
+        clearedFirst = true;
+        lentPlanes = i420;
+        convert(h264, kind, a);
+        lentPlanes = nv12;
+        convert(h264, kind, b);
+        CHECK(memcmp(a, b, sizeof(a)) == 0);
+        /* Nothing outside the rectangles, and something inside. */
+        CHECK(b[0] == 0 && b[2 * PICTURE_W + 2] != 0);
+        CHECK(b[PICTURE_W * PICTURE_H - 1] != 0);
+        memcpy(seen[kind], b, sizeof(b));
+        /* And back, in the same context. */
+        lentPlanes = i420;
+        convert(h264, kind, b);
+        CHECK(memcmp(a, b, sizeof(a)) == 0);
+        CHECK(clearedFirst);
+        vento_h264_subsystem_uninit(h264);
+        CHECK(h264->pYUVData[0] == NULL);
+        h264_context_free(h264);
+    }
+    /* The three are not one conversion. */
+    CHECK(memcmp(seen[0], seen[1], sizeof(a)) != 0 && memcmp(seen[1], seen[2], sizeof(a)) != 0);
+    free(y);
+    free(uv);
+    free(u);
+    free(w);
+    vento_h264_release(&v);
+}
+
 /* ---- the sound switch --------------------------------------------------- */
 
 static int offers, withdrawals;
@@ -801,6 +908,7 @@ int main(void) {
     testWheel();
     testTouch();
     testH264();
+    testPictures();
     testSoundSwitch();
     if (failures) {
         fprintf(stderr, "%d checks failed\n", failures);

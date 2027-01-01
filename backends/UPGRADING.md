@@ -491,8 +491,9 @@ One commit per upstream, after review, by the lead:
   container sets one.
   The module's `h264_vento.c` is built against `libfreerdp/codec/h264.h`,
   which is internal: check that
-  `H264_CONTEXT_SUBSYSTEM` and the context's `pYUVData`, `iStride`,
-  `YUVWidth`, `YUVHeight` and `pSystemData` still mean the same, that
+  `H264_CONTEXT_SUBSYSTEM`, the context's `pSystemData`, and
+  `h264_set_decoded_nv12`, `h264_set_decoded_i420` and `h264_clear_decoded`
+  (3.35.0's) still mean the same, that
   contexts are still made, reset and fed inside the GDI's SurfaceCommand
   (the session sets whose they are around it), and that AVC444 still feeds
   both pictures through the surface's one context. Since 3.32.1 a
@@ -502,7 +503,16 @@ One commit per upstream, after review, by the lead:
   the subsystem (Uninit, then Init), and since 3.32.2 only when the value
   changes; the GDI sets it inside the surface command to whether
   `SoftwareGdi` is off, and the session keeps `SoftwareGdi` on, so the
-  value stays the context's default and nothing is re-created. No
+  value stays the context's default and nothing is re-created.
+  A picture is lent rather than copied where it can be
+  (`runtime::media::video::planes`): the library reads the decoder's own
+  memory, as NV12 when that is what it is. That relies on how far it reads.
+  It checks an update's rectangles against `YUVWidth` and `YUVHeight` before
+  it reads a plane (`log_decompress`), its kernels read nothing past a
+  rectangle, and AVC444v2's second picture is read up to the surface's width
+  rounded up to 32, or to the stride (`yuv444_combine_work_callback`). Check
+  all three; `testPictures` in `freerdp_test.c` gives it planes with nothing
+  after that, for a build with `-Db_sanitize=address` to catch. No
   `WITH_VIDEO_FFMPEG`,
   `WITH_FFMPEG_HWACCEL` or `WITH_MEDIACODEC`. Its sound plays on vento's
   output through the module's rdpsnd device (`rdpsnd_vento.c`), found with

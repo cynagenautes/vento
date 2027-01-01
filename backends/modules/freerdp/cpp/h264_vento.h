@@ -9,9 +9,10 @@
 // decoder it was built with, and patches/freerdp adds a slot to it, tried
 // first, for a subsystem linked in by the application; this module's is the
 // only one the library has. It implements the decoder's half of the library's
-// interface: a frame in, its picture out as I420 planes, which the library's
-// own code then combines (AVC444's two pictures into one) and converts into
-// the surface, as it does with the planes from its built-in decoders.
+// interface: a frame in, its picture out as NV12 or I420 planes, which the
+// library's own code then combines (AVC444's two pictures into one) and
+// converts into the surface, as it does with the planes from its built-in
+// decoders.
 //
 // A subsystem is created with only the library's H.264 context, which doesn't
 // know the session, so the session marks whose contexts are being created

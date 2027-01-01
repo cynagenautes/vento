@@ -6,9 +6,9 @@
 // See h264_vento.h for why it exists and how it finds its session.
 //
 // The library asks little of a subsystem: Init creates one for a context,
-// Decompress takes one frame and leaves its picture's I420 planes in the
-// context (pYUVData, iStride, YUVWidth, YUVHeight) for the library to read
-// until the next frame, and Uninit undoes Init. Everything above that (the
+// Decompress takes one frame and leaves where its picture's planes are in the
+// context (h264_set_decoded_nv12 or h264_set_decoded_i420) for the library to
+// read until the next frame, and Uninit undoes Init. Everything above that (the
 // rectangles a frame updates, AVC444's combining of the main and auxiliary
 // pictures, the conversion into the surface) is the library's own code, the
 // same whichever subsystem decoded. There is one context per surface, and
@@ -190,6 +190,7 @@ static void vento_h264_subsystem_uninit(H264_CONTEXT *h264) {
     if (c == NULL) {
         return;
     }
+    h264_clear_decoded(h264); /* the planes are the decoder's */
     closeDecoder(c);
     free(c);
     h264->pSystemData = NULL;
@@ -213,6 +214,7 @@ static int vento_h264_subsystem_decompress(H264_CONTEXT *WINPR_RESTRICT h264,
     if (c->refused && c->width == h264->width && c->height == h264->height) {
         return -1;
     }
+    h264_clear_decoded(h264);
     if (c->decoder == NULL || c->width != h264->width || c->height != h264->height) {
         closeDecoder(c);
         if (!openDecoder(c, h264->width, h264->height)) {
@@ -244,12 +246,17 @@ static int vento_h264_subsystem_decompress(H264_CONTEXT *WINPR_RESTRICT h264,
     if (!picture) {
         return -1;
     }
-    for (size_t i = 0; i < 3; i++) {
-        h264->pYUVData[i] = (BYTE *) planes.data[i];
-        h264->iStride[i] = (UINT32) planes.stride[i];
+    /* The library only reads them, whatever its pointers' type says. */
+    BYTE *const plane[3] = {(BYTE *) planes.data[0], (BYTE *) planes.data[1],
+                            (BYTE *) planes.data[2]};
+    const UINT32 stride[3] = {(UINT32) planes.stride[0], (UINT32) planes.stride[1],
+                              (UINT32) planes.stride[2]};
+    if (plane[2] == NULL) {
+        h264_set_decoded_nv12(h264, plane[0], stride[0], plane[1], stride[1],
+                              (UINT32) planes.width, (UINT32) planes.height);
+    } else {
+        h264_set_decoded_i420(h264, plane, stride, (UINT32) planes.width, (UINT32) planes.height);
     }
-    h264->YUVWidth = (UINT32) planes.width;
-    h264->YUVHeight = (UINT32) planes.height;
 
     atomic_store(&v->hardware, t->hardware != NULL ? t->hardware(c->decoder) : -1);
     const uint64_t now = nowMicros();
