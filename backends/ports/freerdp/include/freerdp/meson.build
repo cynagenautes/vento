@@ -7,11 +7,8 @@
 freerdp_options = ['WITH_OPAQUE_SETTINGS', 'WITH_SIMD', 'WITH_AVX2', 'WITH_GFX_H264',
                    'WITH_H264_EXTERNAL', 'WITH_CHANNELS', 'WITH_CLIENT_CHANNELS',
                    'WITHOUT_FREERDP_3x_DEPRECATED']
-if not android
-  freerdp_options += 'WITH_SWSCALE'
-endif
 # Checked as upstream does, since it depends on the kernel headers' age: older
-# ones (Ubuntu 18.04's, the Linux release build's) lack VMADDR_FLAG_TO_HOST.
+# ones (Ubuntu 18.04's) lack VMADDR_FLAG_TO_HOST.
 if cc.has_header_symbol('linux/vm_sockets.h', 'VMADDR_FLAG_TO_HOST',
                         prefix: '#include <ctype.h>\n#include <sys/socket.h>')
   freerdp_options += 'HAVE_AF_VSOCK_H'

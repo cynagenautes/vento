@@ -1,22 +1,21 @@
 # SPDX-FileCopyrightText: 2026 Patrick Gaskin
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The native build of the C backends for Android and Linux: each backend's
-# session file and every C and C++ library under it. No upstream build file is
+# The native build of the C backends, for Android and, for their probes and
+# tests, a Linux development machine (the host): each backend's session file and every C and C++ library under it. No upstream build file is
 # used. What an upstream's own build would configure is written down in its
 # port:
 #
-#   backends/ports/<name>                  the vendored trees both platforms compile
+#   backends/ports/<name>                  the vendored trees both builds compile
 #   backends/platform/android/ports/<name> OpenSSL, GnuTLS and nettle for Android
 #                                          (configure's output committed in gen/)
-#   backends/platform/linux/ports/<name>   OpenSSL, GnuTLS and nettle for Linux
-#                                          (upstream's own build, run at build
-#                                          time), and RealVNC's hosting libraries
+#   backends/platform/linux/ports/<name>   OpenSSL, GnuTLS and nettle for the
+#                                          host (upstream's own build, run at
+#                                          build time)
 #
 # On Android, Gradle builds each C module's libremotedesktop_<name>.so in a
 # tree of its own per variant and ABI (MesonBuildTask in backends/buildSrc).
-# On Linux, linux/build.rs builds every backend's libvento_<name>.so in one
-# tree. A development build with the probes and tests:
+# The host build, with the probes and tests:
 #
 #   CC=clang CXX=clang++ meson setup build/host -Dprobes=true
 #   meson compile -C build/host
@@ -40,7 +39,7 @@ project('vento', 'c', 'cpp',
     'b_asneeded=false',
     # No warning flags by default: each target says what it wants (below).
     'warning_level=0',
-    # C11 as FreeRDP requires, and C++17 as TigerVNC's and RealVNC's code do
+    # C11 as FreeRDP requires, and C++17 as TigerVNC's code does
     # (an older compiler's default is C++14).
     'c_std=gnu11',
     'cpp_std=gnu++17',

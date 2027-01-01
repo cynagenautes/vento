@@ -62,7 +62,6 @@ for dir in "$a" "$b"; do
     mkdir -p "$dir"
     rsync -a \
         --exclude='/target/' \
-        --exclude='/linux/target/' \
         --exclude='build/' \
         --exclude='.gradle/' \
         --exclude='/notes/sessions/' \

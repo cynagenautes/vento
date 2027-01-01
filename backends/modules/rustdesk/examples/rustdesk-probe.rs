@@ -11,7 +11,6 @@
 //! scripts/testrustdesk/run.sh
 //! cargo run --features probe --example rustdesk-probe -- direct 10.33.0.208 --password PASSword1 --out /tmp/rig.ivf
 //! cargo run --features probe --example rustdesk-probe -- id 3936346 --password PASSword1 --seconds 30
-//! cargo run --features probe --example rustdesk-probe -- direct 10.33.0.208 --password PASSword1 --ppm /tmp/rig.ppm
 //! ffprobe /tmp/rig.ivf                       # that it is VP9 of the right size
 //! ffmpeg -i /tmp/rig.ivf -frames:v 1 f.png   # that it is the far end's screen
 //! ```
@@ -22,12 +21,6 @@
 //! the session. Both use the crate's own code; this file adds what a backend
 //! does not need: a session on one thread, a count of messages by arm, and the
 //! frames written to a file to feed a decoder.
-//!
-//! `--ppm` complements that: it passes the frames through the decoder a
-//! session on this machine would use (libavcodec, as `platform_linux` wraps
-//! it, into the same diff and conversion the phone's MediaCodec feeds) and
-//! writes the first picture as a PPM. The IVF shows what the far end sent; the
-//! PPM shows how this code decodes it.
 //!
 //! `--after-login` selects which of the three messages a client sends once
 //! `PeerInfo` arrives: `sid` answers a Windows peer's session choice, `capture`
@@ -87,7 +80,6 @@ struct Args {
     frames: usize,
     seconds: u64,
     out: Option<String>,
-    ppm: Option<String>,
     after_login: String,
 }
 
@@ -100,7 +92,6 @@ fn run() -> Result<(), String> {
             "usage:\n  rustdesk-probe direct <host[:port]> [options]\n  \
              rustdesk-probe id <peer-id> [options]\n\
              options: --password P --server HOST --key BASE64 --frames N --seconds N --out FILE\n\
-             --ppm FILE (the first decoded picture)\n\
              --after-login sid,capture,refresh (what the picture needs)"
         ));
     }
@@ -112,7 +103,6 @@ fn run() -> Result<(), String> {
         frames: 30,
         seconds: 20,
         out: None,
-        ppm: None,
         after_login: "sid,capture,refresh".into(),
     };
     while let Some(flag) = a.next() {
@@ -124,7 +114,6 @@ fn run() -> Result<(), String> {
             "--frames" => args.frames = v.parse().map_err(|_| "--frames wants a number")?,
             "--seconds" => args.seconds = v.parse().map_err(|_| "--seconds wants a number")?,
             "--out" => args.out = Some(v),
-            "--ppm" => args.ppm = Some(v),
             "--after-login" => args.after_login = v,
             _ => return Err(format!("unknown option {flag}")),
         }
@@ -565,10 +554,6 @@ fn session(s: &mut Stream, args: &Args) -> Result<(), String> {
         video.write_ivf(path)?;
         println!("== wrote {path}");
     }
-    if let Some(path) = &args.ppm {
-        let index = video.write_ppm(path)?;
-        println!("== wrote {path}, which is frame {index} decoded");
-    }
     Ok(())
 }
 
@@ -627,48 +612,6 @@ impl Video {
             f.write_all(data).map_err(|e| e.to_string())?;
         }
         Ok(())
-    }
-}
-
-impl Video {
-    /// Writes the first frame that decodes to a picture as a binary PPM, and
-    /// returns its index: a stream joined mid-way has nothing to show before
-    /// its next key frame.
-    #[cfg(not(target_os = "android"))]
-    fn write_ppm(&self, path: &str) -> Result<usize, String> {
-        use runtime::media::video::{Changes, Decoders};
-        use remotedesktop_rustdesk::Codec;
-
-        let codec = Codec::ALL
-            .into_iter()
-            .find(|c| c.name().replace('.', "") == self.codec)
-            .ok_or_else(|| format!("{} is not a codec this decodes", self.codec))?;
-        let (w, h) = (self.width as usize, self.height as usize);
-        let mut decoder = platform_linux::ffmpeg::FFmpeg::default()
-            .decoder(codec, w, h)
-            .ok_or_else(|| format!("no {} decoder in this libavcodec", codec.name()))?;
-        let mut out = vec![0u32; w * h];
-        let mut changed = Changes::new();
-        for (index, (data, _)) in self.frames.iter().enumerate() {
-            changed.reset(h);
-            // A first picture is written whole: there is nothing to compare
-            // it with.
-            if !decoder.decode(data, &mut out, w, h, &mut changed) {
-                continue;
-            }
-            let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
-            for word in &out {
-                ppm.extend_from_slice(&word.to_le_bytes()[..3]); // R, G, B in memory
-            }
-            std::fs::write(path, ppm).map_err(|e| e.to_string())?;
-            return Ok(index);
-        }
-        Err(format!("none of the {} frames decoded to a picture", self.frames.len()))
-    }
-
-    #[cfg(target_os = "android")]
-    fn write_ppm(&self, _path: &str) -> Result<usize, String> {
-        Err("the probe decodes with libavcodec, which is not on this target".into())
     }
 }
 

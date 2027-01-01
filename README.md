@@ -1,10 +1,8 @@
 # Vento VNC/RDP Client
 
-Fast, fluid VNC/RDP remote desktop client for Android/Linux.
+Fast, fluid VNC/RDP remote desktop client for Android.
 
 The Android app has the best touchpad-style controls of any remote desktop app I am currently aware of, and it supports multiple client backends.
-
-The Linux app is currently the only fully-native wayland/x11 one with support for all major VNC/RDP implementations.
 
 [**`Download`**](https://github.com/pgaskin/vento/releases/latest) [**`Website`**](https://pgaskin.net/vento/)
 
@@ -18,15 +16,6 @@ The Linux app is currently the only fully-native wayland/x11 one with support fo
 - Multi-window support.
 - Physical keyboard/mouse support.
 - Workarounds for various Android IME bugs.
-
-#### Linux
-
-- Native app (no Java or embedded browsers).
-- Full X11 and Wayland support (input grabbing, clipboard, window management, etc).
-- Automatic keyboard grabbing.
-- Multi-monitor pop-out.
-- Clean interface with unobtrusive toolbar.
-- Self-contained release builds (only needs glibc).
 
 #### Backends
 
@@ -48,8 +37,6 @@ The NDK should be set in `local.properties` and `ANDROID_NDK_HOME`.
 
 The C backends are built with Meson, which needs `python3` and `ninja`. The required meson pre-builts will be automatically fetched by Gradle.
 
-To build the Linux client, `libclang`, `nasm`, `m4`, `make`, `perl`, and Meson 1.11 or later (`meson` on the `PATH`, or `MESON`) are also required.
-
 ```bash
 # fetch and patch dependencies
 git submodule update --init
@@ -67,18 +54,6 @@ git submodule update --init
 
 # export android compile_commands for clangd (can also set flags like -Pabi=x86_64 or -Pvariant=release)
 ./gradlew :backends:exportCompileCommands
-
-# fetch additional linux-only dependencies
-git -C third_party/mcpelauncher-linker submodule update --init
-
-# build linux client
-cargo build --locked --manifest-path linux/Cargo.toml
-
-# build linux client (release)
-docker build -f linux/Dockerfile --output type=local,dest=build/linux .
-
-# export linux compile_commands for clangd
-VENTO_COMPILE_COMMANDS=build/compile_commands.json cargo build --locked --manifest-path linux/Cargo.toml
 ```
 
 Backend plugins must be signed with the same key (enforced since the main app loads code from it) and built from the same version (the API isn't stable).
@@ -96,8 +71,6 @@ When updating the third_party dependencies, you'll need to update the unpatched 
 ```
 
 The Android builds are designed to be reproducible regardless of the host (this is why I commit generated code). There are some blobs (mostly images plus some testdata) in the deps, but none of these are required at build time.
-
-The Linux build is deterministic, but not necessarily reproducible bit-for-bit in all host environments. Release builds are built using the dockerfile.
 
 ### Naming
 

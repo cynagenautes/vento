@@ -8,11 +8,7 @@ plugins {
 // `Backend` implemented over RealVNC's viewer core. A protocol module like the
 // others: `:realvnc-jni` holds the declarations, and this module holds the
 // session lifecycle, the prompts, the options, and a small native library that
-// reads a counter the core's exported functions do not offer. This directory's
-// `cpp/` also holds the host side of this backend (`realvnc_session.cxx`,
-// built only for Linux), which runs the
-// same core in a Linux process, and the module root holds the Linux client's
-// adapter over that (`Cargo.toml`, `src/`), a crate no Gradle build uses.
+// reads a counter the core's exported functions do not offer.
 //
 // Nothing of RealVNC's is in this module or in anything built from it. It is
 // the only backend shipped in an add-on rather than in the app, because all

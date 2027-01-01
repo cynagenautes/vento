@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Patrick Gaskin
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The Linux half of a C backend: `vento_log` onto stderr (cpp/vento_log.c),
-# compiled into each backend's library; how a backend becomes that library;
-# the probe body; and the FFmpeg the backends link.
+# The host half of a C backend, for its probe and tests on a Linux development
+# machine; nothing here ships. `vento_log` onto stderr (cpp/vento_log.c),
+# compiled into each backend's library; how a backend becomes that library; and
+# the probe body.
 
 linux_log_c = files('cpp/vento_log.c')
 
@@ -34,48 +35,17 @@ if meson.is_cross_build()
   upstream_host = ['--host=@0@-linux-gnu'.format(cpu)]
 endif
 
-# A backend is libvento_<name>.so, which the Rust client under linux/ opens at
-# run time. It carries its vendored static dependencies with their symbols
-# hidden (--exclude-libs), so that it exports only the C API in vento/<name>.h
-# and vento_log: several of these in one process must not interpose on each
-# other's copies of a library. References to its own exports bind to its own
-# definitions (-Bsymbolic), since the client opens RealVNC's library in the
-# global scope and that one exports some of the same names; RealVNC's module
-# leaves -Bsymbolic out.
+# A backend is libvento_<name>.so, which its probe links. It carries its
+# vendored static dependencies with their symbols hidden (--exclude-libs), so
+# that it exports only the C API in vento/<name>.h and vento_log, and its
+# references to its own exports bind to its own definitions (-Bsymbolic).
 backend_link_args = ['-Wl,--exclude-libs,ALL', '-Wl,-Bsymbolic']
 # The archives of OpenSSL, nettle and GnuTLS (ports/<name>/meson.build), which
 # their dependencies link by path, so that ninja relinks a library after one
-# is rebuilt. Through link_with, a custom target's archive also puts its
-# directory into the RUNPATH of every library linking it (Meson's build rpath,
-# which only `meson install` removes), and the client ships the libraries out
-# of the build tree: a tree unpacked in /tmp/a/vento would search
-# /tmp/platform/linux/ports/... for libz.so.1 and the rest first.
+# is rebuilt.
 backend_link_depends = []
 
 # A probe connects, prints every callback and writes the framebuffer out:
 # probe/probe.c with a module's own main in front of it.
 probe_c = files('probe/probe.c')
 probe_inc = include_directories('probe')
-
-# FFmpeg, of which the backends link libswscale alone: FreeRDP's graphics
-# pipeline scales with it (H.264 and sound are decoded on the Rust side).
-# With ffmpeg_prefix, the static libraries backends/platform/linux/build.rs
-# built from third_party/ffmpeg, so that the Linux client has one FFmpeg and it
-# is not the system's; each is followed by what a static link of it needs
-# (the libva shim after libavutil, whose VAAPI code calls libva through it:
-# cpp/va_shim.c). Without it, the system's.
-ffmpeg_prefix = get_option('ffmpeg_prefix')
-if ffmpeg_prefix != ''
-  ffmpeg_lib = ffmpeg_prefix / 'lib'
-  # Not include_directories(), which refuses a directory inside the source
-  # tree, as linux/target is.
-  ffmpeg_args = ['-isystem', ffmpeg_prefix / 'include']
-  avutil_dep = declare_dependency(compile_args: ffmpeg_args,
-    dependencies: [cc.find_library('avutil', dirs: ffmpeg_lib, static: true),
-                   cc.find_library('vento_va', dirs: ffmpeg_lib, static: true),
-                   dl_dep, threads_dep, m_dep])
-  swscale_dep = declare_dependency(compile_args: ffmpeg_args,
-    dependencies: [cc.find_library('swscale', dirs: ffmpeg_lib, static: true), avutil_dep])
-else
-  swscale_dep = dependency('libswscale')
-endif

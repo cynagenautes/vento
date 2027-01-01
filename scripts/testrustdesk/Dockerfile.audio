@@ -7,8 +7,7 @@
 # default sink's monitor, as on any Linux desktop), and testqemu's
 # `audio/tone.c` playing into it through ALSA's PulseAudio plugin: silence,
 # and a 440 Hz burst per 't' on a TCP port, answered with its own share of
-# the delay, so that scripts/testaudio/bursts.py times it as it times the
-# QEMU guest. Their server records it through their connection manager, which
+# the delay, as the QEMU guest does. Their server records it through their connection manager, which
 # needs a logged-in user (loginctl), sudo and EGL here (usage.md). Build with
 # the tone's source as a second context:
 #

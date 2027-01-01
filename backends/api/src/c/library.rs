@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Patrick Gaskin
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A C backend's library on the Linux client: opened by name on first use
-//! rather than linked, so that a library that cannot be loaded (a system
-//! library it needs is missing or too old, the file is from another build,
-//! or there is no file) makes only that backend unavailable and the client
-//! starts with the rest.
+//! A C backend's library on the host (a Linux development machine, where the
+//! crates' tests run): opened by name on first use rather than linked, so that
+//! the crates and everything over them build and test without the C libraries,
+//! and only a session on such a backend needs its `libvento_<name>.so`.
 //!
 //! A backend's crate declares one [`Library`] over the table its build script
 //! generated from its header (bindgen's `dynamic_library_name`), calls the
@@ -22,20 +21,6 @@
 #[cfg(target_os = "linux")]
 use std::sync::OnceLock;
 
-/// How the Linux client opens a backend's library.
-#[cfg(target_os = "linux")]
-#[derive(Clone, Copy)]
-pub enum Scope {
-    /// Keeps its symbols private (`RTLD_LOCAL`): libraries opened later do
-    /// not bind to them. For the open backends' libraries, which export only
-    /// their header's functions and `vento_log`.
-    Local,
-    /// Adds its symbols to the process's global scope (`RTLD_GLOBAL`), as for
-    /// a library the binary is linked against. For RealVNC's hosting layer,
-    /// whose loader looks symbols up there.
-    Global,
-}
-
 /// A backend's library and its functions, `T` being the table bindgen
 /// generated from its header: opened once, the first time [`get`](Self::get)
 /// is called, and never closed (the libraries register exit handlers, and a
@@ -45,24 +30,22 @@ pub enum Scope {
 pub struct Library<T: 'static> {
     name: &'static str,
     header: &'static str,
-    scope: Scope,
     bind: unsafe fn(libloading::Library) -> Result<T, libloading::Error>,
     loaded: OnceLock<Result<T, String>>,
 }
 
 #[cfg(target_os = "linux")]
 impl<T> Library<T> {
-    /// `name` is the file name the client's Meson build writes, found through
-    /// the binary's rpath (or `LD_LIBRARY_PATH`); `header` is the header the
+    /// `name` is the file name the host's Meson build writes, found through
+    /// `LD_LIBRARY_PATH`; `header` is the header the
     /// table was generated from, for the error when the file is a different
     /// library; `bind` is the generated table's `from_library`.
     pub const fn new(
         name: &'static str,
         header: &'static str,
-        scope: Scope,
         bind: unsafe fn(libloading::Library) -> Result<T, libloading::Error>,
     ) -> Self {
-        Library { name, header, scope, bind, loaded: OnceLock::new() }
+        Library { name, header, bind, loaded: OnceLock::new() }
     }
 
     /// The table, or why the library could not be opened.
@@ -76,22 +59,6 @@ impl<T> Library<T> {
         self.get().expect("a session is started only over its opened library")
     }
 
-    /// Marks the library as not built, for the reason `why`, unless it has
-    /// been opened already: every later call gets `why` rather than the
-    /// loader's "cannot open shared object file", which does not say how to
-    /// get it. For a client whose build knows it made no such file.
-    pub fn not_built(&self, why: String) {
-        let _ = self.loaded.set(Err(why));
-    }
-
-    /// The file the library was opened from, as the process has it mapped,
-    /// opening it first; or, where it cannot be opened, its file name and
-    /// why, as [`get`](Self::get) says.
-    pub fn path(&self) -> Result<std::path::PathBuf, (&'static str, &str)> {
-        self.get().map_err(|why| (self.name, why))?;
-        mapped(self.name).ok_or((self.name, "opened, but not among the process's mappings"))
-    }
-
     /// A backend's `version`: the library's version as `read` gets it, or
     /// "not available: <why>".
     pub fn version(&self, read: impl FnOnce(&T) -> String) -> String {
@@ -102,18 +69,14 @@ impl<T> Library<T> {
     }
 
     fn open(&self) -> Result<T, String> {
-        use libloading::os::unix::{Library, RTLD_GLOBAL, RTLD_LOCAL, RTLD_NOW};
-        let scope = match self.scope {
-            Scope::Local => RTLD_LOCAL,
-            Scope::Global => RTLD_GLOBAL,
-        };
+        use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
         // Bind every symbol now: a missing symbol or symbol version (a glibc
         // older than the build machine's) fails here, where it can be
         // reported, rather than mid-session. Opening it runs its constructors
         // (the vendored libraries' and the C++ runtime's), and the lookups
         // read the header's functions; this relies on the library coming from
         // the client's own build.
-        let library = unsafe { Library::open(Some(self.name), RTLD_NOW | scope) }.map_err(|e| {
+        let library = unsafe { Library::open(Some(self.name), RTLD_NOW | RTLD_LOCAL) }.map_err(|e| {
             // glibc names the file it could not load, which for a missing
             // dependency is the dependency, so prefix the library's name to
             // show which backend it belongs to.
@@ -125,19 +88,8 @@ impl<T> Library<T> {
     }
 }
 
-/// The path of the first mapping in `/proc/self/maps` whose file is named
-/// `name`: where the loader found a library opened by that name.
-#[cfg(target_os = "linux")]
-fn mapped(name: &str) -> Option<std::path::PathBuf> {
-    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
-    maps.lines()
-        .filter_map(|line| line.find('/').map(|at| &line[at..]))
-        .find(|path| path.rsplit('/').next() == Some(name))
-        .map(std::path::PathBuf::from)
-}
-
 /// Calls one of a C backend's own functions (declared in its header, outside
-/// the vtable): on the Linux client as a member of `$library`, the table a
+/// the vtable): on the host as a member of `$library`, the table a
 /// `Library` opened; on the phone, where the C is linked into the same
 /// library as the crate, as the extern declaration `$ffi::$f`, with
 /// `$library` a `Linked`. Used inside an `unsafe` block, like any call into
@@ -156,7 +108,7 @@ macro_rules! call {
     }};
 }
 
-/// A `Kind`'s `create` over a backend's library: on the Linux client a
+/// A `Kind`'s `create` over a backend's library: on the host a
 /// function that opens `$library` first and, if it cannot be opened, fails
 /// with "<$name> is not available: <why>"; on the phone `$create` itself.
 #[macro_export]
@@ -209,37 +161,10 @@ mod tests {
     #[test]
     fn a_missing_library_is_not_available_with_its_name() {
         static MISSING: Library<()> =
-            Library::new("libvento_nothing.so", "vento/nothing.h", Scope::Local, nothing);
+            Library::new("libvento_nothing.so", "vento/nothing.h", nothing);
         let version = MISSING.version(|_| unreachable!());
         assert!(version.starts_with("not available: libvento_nothing.so: "), "{version}");
         assert_eq!(MISSING.get().unwrap_err(), version.trim_start_matches("not available: "));
-    }
-
-    /// A library marked as not built reports why, and is never opened.
-    #[test]
-    fn a_library_not_built_says_why() {
-        static ABSENT: Library<()> = Library::new("libc.so.6", "vento/nothing.h", Scope::Local, nothing);
-        ABSENT.not_built("built only with clang".to_string());
-        assert_eq!(ABSENT.version(|_| unreachable!()), "not available: built only with clang");
-        // Once opened, `not_built` has no effect.
-        static OPENED: Library<()> = Library::new("libc.so.6", "vento/nothing.h", Scope::Local, nothing);
-        assert!(OPENED.get().is_ok());
-        OPENED.not_built("built only with clang".to_string());
-        assert!(OPENED.get().is_ok());
-    }
-
-    /// An opened library's path is the file the loader mapped; a missing
-    /// one's error names the file it looked for.
-    #[test]
-    fn the_path_is_the_mapped_file_or_the_name_and_why() {
-        static LIBC: Library<()> = Library::new("libc.so.6", "vento/nothing.h", Scope::Local, nothing);
-        let path = LIBC.path().unwrap();
-        assert!(path.is_absolute() && path.ends_with("libc.so.6"), "{path:?}");
-        static MISSING: Library<()> =
-            Library::new("libvento_nowhere.so", "vento/nothing.h", Scope::Local, nothing);
-        let (name, why) = MISSING.path().unwrap_err();
-        assert_eq!(name, "libvento_nowhere.so");
-        assert!(why.starts_with("libvento_nowhere.so: "), "{why}");
     }
 
     /// A library that opens but lacks one of the header's functions is
@@ -247,7 +172,7 @@ mod tests {
     /// function.
     #[test]
     fn another_library_is_not_the_one_its_header_describes() {
-        static OTHER: Library<()> = Library::new("libc.so.6", "vento/nothing.h", Scope::Local, no_such_symbol);
+        static OTHER: Library<()> = Library::new("libc.so.6", "vento/nothing.h", no_such_symbol);
         let why = OTHER.get().unwrap_err();
         assert!(why.starts_with("libc.so.6 is not the library vento/nothing.h describes: "), "{why}");
         assert!(why.contains("vento_nothing_version"), "{why}");

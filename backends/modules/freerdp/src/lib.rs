@@ -188,15 +188,7 @@ fn info(s: &[String], traffic: Option<Traffic>) -> Vec<ConnectionFact> {
 static LIBRARY: api::c::library::Library<ffi::Library> = api::c::library::Library::new(
     "libvento_freerdp.so",
     "vento/freerdp.h",
-    api::c::library::Scope::Local,
     ffi::Library::from_library,
 );
 #[cfg(not(target_os = "linux"))]
 static LIBRARY: api::c::library::Linked = api::c::library::Linked;
-
-/// The file `libvento_freerdp.so` was opened from, opening it first, or its name
-/// and why it cannot be opened: for the client's list of its backends.
-#[cfg(target_os = "linux")]
-pub fn library_path() -> Result<std::path::PathBuf, (&'static str, &'static str)> {
-    LIBRARY.path()
-}

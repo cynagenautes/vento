@@ -36,48 +36,11 @@ Nothing runs in parallel: every step needs a clean tree to commit from.
 1. libjpeg-turbo (libvnc, tigervnc)
 2. pixman (tigervnc)
 3. openssl (freerdp), via `backends/platform/android/ports/openssl/gen.sh`
-   (the Linux build's `backends/platform/linux/ports/openssl` has nothing to
+   (the host build's `backends/platform/linux/ports/openssl` has nothing to
    regenerate)
 4. nettle, then gnutls (libvnc, tigervnc), via the tarball pins and
    `backends/platform/android/ports/{nettle,gnutls}/gen.sh`
 5. libvncserver, tigervnc, freerdp, ironrdp, rustdesk with hbb_common, ryll
-
-`third_party/winit` is not a backend's and not in this round: it is the
-Linux client's winit, pinned at the tag of the release `linux/Cargo.lock`
-names and taken in through `linux/Cargo.toml`'s `[patch.crates-io]`. It moves
-when that crate's winit does (a `cargo update` there, its own job): the pin to
-the new release's tag, `patches/winit/` rebased onto it, and any patch
-upstream has taken dropped.
-
-`third_party/ffmpeg` and `third_party/dav1d` are the Linux client's too, and
-not in this round either: the static FFmpeg `backends/platform/linux/build.rs`
-builds for every desktop decoder (the Rust ones, which TigerVNC's and
-FreeRDP's H.264 and FreeRDP's AAC and Opus sound go through too, and
-FreeRDP's scaling, which links libswscale alone), each pinned at a release
-tag. FFmpeg moves
-to a newer release's tag, unpatched (its configure names libatomic wherever it
-is installed, and that build script leaves it out of the link); the decoders
-it is configured with are `DECODERS` and `HWACCELS` in that build script, so a
-consumer that starts using another codec adds it there. Proven by the desktop
-crate's fixture tests (`tests/decode.rs` for the video, `tests/sound.rs` for
-AAC and Opus), the RustDesk probe with each codec, the TigerVNC H.264 and
-FreeRDP AVC probes, and `scripts/testaudio/winbursts.py` for FreeRDP's AAC.
-Android builds neither.
-
-`third_party/libva` goes with FFmpeg: headers only, for its VAAPI decoders
-(`HWACCELS` in the same build script). Nothing of it is compiled or linked;
-libva is reached through `backends/platform/linux/cpp/va_shim.c`, which
-defines each libva function FFmpeg calls and loads the real one on first
-use. A newer FFmpeg may call a libva function the shim does not have yet,
-which is a link error naming it (`undefined symbol: va...`): add it to
-`VA_FUNCTIONS` there. `vento_video.c` calls two of them itself for a held
-picture (`vaSyncSurface`, `vaExportSurfaceHandle`) and reads FFmpeg's
-`AVVAAPIDeviceContext` for the display, which a new FFmpeg could rename.
-libva moves to a newer release's tag when FFmpeg wants newer headers (its
-configure says which `VA_CHECK_VERSION` a feature needs). Proven by the
-Linux platform crate's `hardware` and `hardware_auto` tests with
-`VENTO_TEST_HW=require` on a machine with a VAAPI device, and
-`hardware_off`.
 
 A shared library can be blocked by a consumer: nettle 4 could not move until
 TigerVNC had upstream's nettle-4 compatibility. When an evaluation says "stay"
@@ -161,12 +124,12 @@ target.
 
 A tarball: bump `<name>.version`, `<name>.sha256` and both `<name>.url`
 lines in `backends/crypto-sources.txt`, the one place they live (Gradle's
-`fetchCryptoSources` and the Linux Meson build both read it), verify the
+`fetchCryptoSources` and the host's Meson build both read it), verify the
 hash against upstream's signature or announcement (not against the
 download), `./gradlew :backends:fetchCryptoSources` (it replaces a tree
 whose `.pin` is another hash), then the port's `gen.sh`. gnutls' gen builds
 nettle itself, so a nettle bump reruns gnutls' gen too and may change its
-`gen/`. The Linux build has no `gen/`: its configure
+`gen/`. The host build has no `gen/`: its configure
 (`fetch-crypto-sources.py`) replaces a tree whose `.pin` is not the pinned
 hash, the same way, and then runs both tarballs' own configure and make at
 build time, again for a new `.pin`, so a bump has nothing to regenerate there;
@@ -201,14 +164,12 @@ its config headers, which are generated from upstream's own templates.
 - `backends/platform/android/ports/<name>`: OpenSSL, GnuTLS and nettle for
   Android, with configure's output in `gen/` (`gen.sh`).
 - `backends/platform/linux/ports/<name>`: OpenSSL, nettle and GnuTLS for
-  Linux, built by their own build systems at build time
-  (`build-upstream.py`), and the RealVNC hosting layer's four libraries.
+  the host, built by their own build systems at build time
+  (`build-upstream.py`).
 
 Gradle builds each C module's library (`MesonBuildTask`, a tree per variant
 and ABI under the module's `build/meson/`) with the Meson `backends/build.gradle`
-pins (`mesonVersion`, unpacked into the Gradle user home by `fetchMeson`);
-`linux/build.rs` builds every backend for Linux in one tree, with the `meson`
-on the path or `MESON`.
+pins (`mesonVersion`, unpacked into the Gradle user home by `fetchMeson`).
 
 Moving a port's pin: a port is what upstream's build files say, so read their
 diff between `base` and the target (`git diff base <target> --
@@ -229,22 +190,21 @@ calls fails the link, and one that nothing calls shows only in the diff.
   is declared in the backend's own header beside it,
   `include/vento/<name>.h`. Above it is the crate at the module's root, which
   reads that header into Rust (its `build.rs`, with bindgen), fills the
-  backend's `vento_<name>_config` from the options and words its rows; it is what the Linux client holds,
-  and on the phone it is linked into the module's library as a static
+  backend's `vento_<name>_config` from the options and words its rows; on the
+  phone it is linked into the module's library as a static
   library (`nativeLibrary` in `backends/build.gradle`,
   `backends/platform/android/meson.build`) with the one JNI layer in
-  `backends/platform/android`. On Linux the crate opens
+  `backends/platform/android`. On the host the crate opens
   `libvento_<name>.so` at run time (`api::c::library`) through the table
   its `build.rs` has bindgen generate there, and calls the header's
   functions with `api::call!`, which is the extern declaration on the phone;
   a function added to `vento/<name>.h` is one more the table requires, so a
-  library without it is "not available". RealVNC's crate is the Linux
-  client's alone (the phone's RealVNC backend is its Java over the viewer's
-  JNI), and its library is built only under clang. An upstream
+  library without it is "not available". RealVNC has no crate (its backend is
+  Java over the viewer's JNI). An upstream
   change reaches the session file;
   the crate changes only when the config does, and so does `<name>_probe.c`,
   the host probe's `main` beside them. The module's
-  `meson.build` makes its library on both platforms; the vendored tree's
+  `meson.build` makes its library for the phone and the host; the vendored tree's
   configuration is its port's (`backends/ports/<name>`), so a new option
   goes there.
 - A Rust backend's shim is its protocol crate, and its adapter is that
@@ -253,8 +213,7 @@ calls fails the link, and one that nothing calls shows only in the diff.
   protocol code; `backend.rs` changes only when an option or a row does.
 - Next to nothing about a protocol is in Java or JNI any more. The phone
   reaches every backend but RealVNC through one JNI layer,
-  `backends/platform/android`, over the same `api::Backend` the Linux
-  client holds; what a module's Java keeps is its provider and, for RDP and
+  `backends/platform/android`, over `api::Backend`; what a module's Java keeps is its provider and, for RDP and
   the two borrowed VNC clients, a `NativeBackend.Hooks`. An upgrade that
   keeps the adapter's `Kind` building has nothing to change on that side.
 - TigerVNC's H.264 decoder context is the shim's own on both platforms
@@ -301,8 +260,7 @@ calls fails the link, and one that nothing calls shows only in the diff.
 
 A backend's settings are its table, `OPTIONS` in
 `backends/modules/<name>/catalog.rs` (compiled by the `api` crate, which
-names the file by path), one `Spec` per row, and the one copy: the Linux client builds its dialog and
-`-o key=value` from it, and on the phone `vento-codegen` writes it into the
+names the file by path), one `Spec` per row, and the one copy: `vento-codegen` writes it into the
 module's generated `<Name>Catalog` at build time, which the provider answers
 from. When an upstream change adds something a person would switch (a new
 encoding or codec, a security type, a behaviour toggle), add a row in the
@@ -353,11 +311,6 @@ line or one file somewhere that already has seven:
   events are the `api` crate's and are not written again.
 - **The workspace.** The crate's directory in the root `Cargo.toml`'s
   `members` and `default-members`, which name each one.
-- **The Linux client.** The crate in `linux/Cargo.toml` and its `KIND` in
-  `linux/src/backends/mod.rs`'s `all()`; a C module also goes into the
-  `backends` option (`meson.options`) and `backends/meson.build`, which
-  `linux/build.rs` builds, and into the lists of directories and libraries
-  there that it watches and puts in `lib/`.
 - **The phone's library.** One `platform_android::natives!` line in the
   crate's `lib.rs` under `cfg(target_os = "android")`, naming the module's
   natives class and the `Kind` (`decoders =` for a backend whose picture is
@@ -397,10 +350,7 @@ Development). The three open ones build against the system's zlib, and
 the phone's other libraries (GnuTLS and nettle from the same tarballs and
 OpenSSL from the same submodule, by their own builds rather than the
 ports'); the
-RealVNC one builds under clang only and runs their pinned library out of
-the viewer APK, so a change to `realvnc/.../Library.java`'s pins, to
-`realvnc_traffic.h`'s walk or to the four host-only submodules is proven
-here and nowhere else:
+RealVNC module has nothing to build here:
 
     CC=clang CXX=clang++ meson setup build/scratch/host -Dstrict_warnings=true -Dprobes=true
     meson compile -C build/scratch/host
@@ -412,21 +362,6 @@ Rust modules:
     cargo test --locked -p <crate>
     cargo clippy --locked --workspace
     ./gradlew :backends:<module>:assembleRelease
-
-Every backend through `api::Backend`, on the host: the Linux client (`linux/`,
-its own workspace; see its claude-notes.md) builds all eight (RealVNC's library
-under clang only; without it the backend is listed as not available), and its headless probe connects one, writes the picture out and
-exits — the run that goes through the same adapters the phone does, RealVNC's
-aside:
-
-    (cd linux && cargo build && cargo test && cargo clippy --all-targets)
-    linux/target/debug/vento <backend> <address> --password ... --trust \
-        --probe wait=3,out=build/scratch/<backend>.ppm
-
-`linux/build.rs` does not watch the submodules, so after a pin moves its
-`cargo build` keeps the C libraries it already built: `touch meson.build`
-first, and check that the library under `linux/target/debug/lib/` names the
-new version.
 
 Always `./patch.sh check`. After an options change, `cargo test --locked -p
 remotedesktop-api` and `./gradlew :backends:testDebugUnitTest`: the
@@ -471,7 +406,7 @@ One commit per upstream, after review, by the lead:
 
 - **libjpeg-turbo** 3.2.0. No patches.
   `main` is the 3.2 line; `3.1.x` is ESR. arm64 SIMD is Neon intrinsics;
-  x86 SIMD is upstream's NASM assembly on Linux where NASM is installed, and
+  x86 SIMD is upstream's NASM assembly on the host where NASM is installed, and
   off on Android, so that an APK does not depend on the build machine.
 - **pixman** 0.46.4. No patches. Hand-written source list in
   `backends/ports/pixman/meson.build`; only the region API is reached. The checkout's origin is freedesktop's gitlab while
@@ -486,7 +421,7 @@ One commit per upstream, after review, by the lead:
   version they carry is the default provider's bare `3.5.9` (`strings
   <lib> | grep -x`). Moving to 4.x needs `no-ech`,
   and the engine references in `gen.sh` and the port's `meson.build` go. The
-  Linux build (`platform/linux/ports/openssl`) runs Configure with the
+  host build (`platform/linux/ports/openssl`) runs Configure with the
   port's options without `no-legacy`, the assembly on as there, plus
   `no-autoload-config` and OPENSSLDIR `/etc/ssl`, in a directory named after
   the version, so a bump is a fresh build there; an option the new release
@@ -495,7 +430,7 @@ One commit per upstream, after review, by the lead:
 - **nettle** 4.0, **gnutls** 3.8.13 (the release that added nettle-4
   support; newest in the 3.8 line). nettle 4.1 warns of further API changes.
   `MINI_GMP_ENABLE_FLOAT=0` is an answer configure puts in CFLAGS, so the
-  port sets it itself. The Linux build (`platform/linux/ports/{nettle,gnutls}`)
+  port sets it itself. The host build (`platform/linux/ports/{nettle,gnutls}`)
   configures the same tarballs with the port's options but for the
   assembly, which it leaves on, a CA bundle path and a system priority
   file path.
@@ -585,15 +520,11 @@ One commit per upstream, after review, by the lead:
   when idle). No `WITH_PULSE`, `WITH_ALSA`, `WITH_OSS`, `WITH_SNDIO`,
   `WITH_OPENSLES`, `WITH_AAUDIO` (3.32.1's, on by default on Android when
   the NDK has libaaudio) or `WITH_DSP_FFMPEG`; their "fake" device is still built
-  and is what Sound = off gets. On Linux `WITH_SWSCALE` is the one FFmpeg
-  switch on, and `WITH_FFMPEG` is off so that their swscale branch does not
-  link libavcodec for the camera channel's MJPEG; check that scaling still
-  needs only libswscale and libavutil, and that rdpgfx still offers 10.5
-  and 10.6 only with a scaler (the session is EGFX 10.4 without). Also on
-  Linux, `WITH_UNICODE_BUILTIN`: WinPR's own UTF-8/UTF-16 conversion
+  and is what Sound = off gets. On the
+  host, `WITH_UNICODE_BUILTIN`: WinPR's own UTF-8/UTF-16 conversion
   (`winpr/libwinpr/crt/unicode_builtin.c`) in place of ICU's, so the
   library links no ICU; check that the option still exists under that name
-  and is still the only thing in their Linux build that looks for ICU
+  and is still the only thing in their host build that looks for ICU
   (`WITH_TIMEZONE_ICU` stays off by default), and that `readelf -d
   libvento_freerdp.so` names no `libicu*`. Android keeps
   `unicode_android.c`, Java's String.
@@ -669,9 +600,3 @@ One commit per upstream, after review, by the lead:
   (6c719a70) does what `0002` does, and `0002` goes at the next release.
   Only the protocol and compression crates are consumed; `client` is
   deliberately not (bundled root store).
-- **logger**, **libc-shim**, **mcpelauncher-linker** (branch `ng`, with its
-  nested `bionic` and `core`) and **libjnivm** (October 2026): the host-only
-  stack under `backends/modules/realvnc/cpp/host`, pinned at the commits
-  that stack was proven with and in no APK. No patches. Moving any of them
-  is proven by the RealVNC probe alone; the libc-shim gaps the hosting
-  layer closes from glibc (`Loader.cxx`) are the things to re-check.

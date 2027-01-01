@@ -3,13 +3,8 @@
 
 // `vento_log` for a desktop process: one line on stderr, with the time, the
 // level and the tag in front, where the Android adapter has logcat. This is
-// all a C backend's session file needs from the Linux platform to link
-// (`linux_log_c`, in `meson.build`); the rest of `cpp/` is the C
-// called by the Rust decoders, and the probe's body is in `probe/`.
-//
-// `vento_log_line` (`vento_log.h`) writes the line. The Linux client's Rust
-// logger and its FFmpeg log callback call it too (`platform_linux::stderr`),
-// so every line on the client's stderr has the same layout:
+// all a C backend's session file needs from the host to link (`linux_log_c`,
+// in `meson.build`); the probe's body is in `probe/`. A line looks like this:
 //
 //     14:03:27.512 I tag: text
 //
@@ -25,9 +20,9 @@
 
 #include <vento/log.h>
 
-#include "vento_log.h"
-
-void vento_log_line(char level, const char *tag, size_t tag_len, const char *text,
+/* Writes `HH:MM:SS.mmm <level> <tag>: <text>` and a newline to stderr in one
+   write, the time local and to the millisecond. `text` need not end in a NUL. */
+static void vento_log_line(char level, const char *tag, size_t tag_len, const char *text,
                     size_t text_len) {
     struct timespec now;
     struct tm local;

@@ -2585,26 +2585,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "remotedesktop-platform-linux"
-version = "0.0.1"
-dependencies = [
- "cc",
- "log",
- "remotedesktop-runtime",
-]
-
-[[package]]
-name = "remotedesktop-realvnc"
-version = "0.0.1"
-dependencies = [
- "bindgen",
- "libloading 0.8.9",
- "log",
- "remotedesktop-api",
- "sha2 0.11.0",
-]
-
-[[package]]
 name = "remotedesktop-rfb"
 version = "0.0.1"
 dependencies = [
@@ -2640,7 +2620,6 @@ dependencies = [
  "protobuf-codegen",
  "remotedesktop-api",
  "remotedesktop-platform-android",
- "remotedesktop-platform-linux",
  "remotedesktop-runtime",
  "sha2 0.11.0",
  "socket2",

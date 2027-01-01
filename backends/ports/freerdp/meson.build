@@ -6,8 +6,8 @@
 # freerdp_channels below.
 #
 # The options follow upstream's Android build
-# (client/Android/cmake/ExternalFreeRDP.cmake), less what a phone or the Linux
-# client has no use for. WinPR's own RC4, MD4 and MD5 are compiled, since RDP
+# (client/Android/cmake/ExternalFreeRDP.cmake), less what a phone has no
+# use for. WinPR's own RC4, MD4 and MD5 are compiled, since RDP
 # needs them and a current OpenSSL has them in its legacy provider. JSON is
 # off (json-stub.c): it is read only for Azure sign-in and for keyboard
 # layouts and time zones from files. The library decodes nothing itself:
@@ -15,9 +15,8 @@
 # the slot patches/freerdp adds for an external subsystem (none of upstream's
 # subsystems is built), and sound goes to vento's output and decoders through
 # its rdpsnd_vento.c, which the channel finds by name at run time, so the only
-# sound device built in is the one that discards every sample. On Linux,
-# libswscale scales a surface the server maps onto a scaled output, and with
-# it the library offers EGFX 10.5 and 10.6; Android has no scaler and is 10.4.
+# sound device built in is the one that discards every sample. There is
+# no scaler (WITH_SWSCALE), so the library offers EGFX up to 10.4.
 
 freerdp_dir = '../../../third_party/freerdp'
 if not fs.exists(freerdp_dir / 'include/freerdp/freerdp.h')
@@ -296,9 +295,6 @@ prim_kernels = {
 }
 
 libfreerdp_deps = [winpr_dep, openssl_dep, zlib_dep, threads_dep, dl_dep, m_dep]
-if not android
-  libfreerdp_deps += swscale_dep
-endif
 codec_args = freerdp_args + ['-DYUV_TILE_SIZE=512']
 prim_inc = [freerdp_inc, include_directories(prim_dir)]
 

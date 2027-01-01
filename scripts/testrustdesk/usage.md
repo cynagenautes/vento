@@ -83,9 +83,8 @@ It adds a PulseAudio server for root whose default sink is a null sink,
 which their server records from (that sink's monitor, as on any Linux
 desktop), and `scripts/testqemu/audio/tone.c` playing into it through
 ALSA's PulseAudio plugin: silence, and half a second of 440 Hz at half
-scale per `t` on `TONE_PORT`, answered with its own share of the delay, so
-that `scripts/testaudio/bursts.py --port 5957` times it as it times the QEMU
-guest. What it has to do that a desktop does not, in `Dockerfile.audio` and
+scale per `t` on `TONE_PORT`, answered with its own share of the delay, as
+the QEMU guest does. What it has to do that a desktop does not, in `Dockerfile.audio` and
 `start-audio.sh`:
 
 - **A `loginctl` of its own** ([`loginctl`](loginctl)), reporting root
