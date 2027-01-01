@@ -177,9 +177,9 @@ static BOOL vento_h264_subsystem_init(H264_CONTEXT *h264) {
         return FALSE;
     }
     // NULL for a context created outside any session's surface command: the
-    // one the library creates at connect only to check that it can
-    // (codecs.c), which is never fed and would otherwise log a warning about
-    // missing H.264 in every connection.
+    // one the library creates once to check that it can (h264.c's
+    // freerdp_codec_supported), which is never fed and would otherwise log a
+    // warning about missing H.264.
     c->video = current != NULL && current->available ? current : NULL;
     h264->pSystemData = c;
     return TRUE;

@@ -17,7 +17,8 @@ endif
 # Upstream's channel options as they default for this configuration: c for a
 # client half (each of which is in freerdp_channels), s for a server half.
 # A channel with a server half has its _SERVER line even though no server is
-# built.
+# built. Less the client halves of rdpeci and rdpemsc, which are only loaded
+# for UDP transport, and that is not built (WITH_RDPEUDP, off by default).
 channel_halves = {
   'ainput': 'cs', 'audin': 'cs', 'cliprdr': 'cs', 'disp': 'cs', 'drdynvc': 'cs', 'drive': 'c',
   'echo': 'cs', 'encomsp': 'cs', 'geometry': 'c', 'location': 'cs', 'parallel': 'c',

@@ -479,7 +479,7 @@ One commit per upstream, after review, by the lead:
   keeps `select()`); the shim's loop also polls for `POLLOUT` while the
   socket's stream holds unsent output.
   Builds `common/` only, with `config.h` written by its port.
-- **freerdp** 3.32.2; one patch, `0001`, codec/h264: `WITH_H264_EXTERNAL`,
+- **freerdp** 3.35.1; one patch, `0001`, codec/h264: `WITH_H264_EXTERNAL`,
   a slot for an application's subsystem, `g_Subsystem_external`, tried
   first, and `WITH_GFX_H264` following it. The second, upstream's
   FreeRDP/FreeRDP@190167212b9af27d375b09e75a8e3e41aa7d0284 cherry-picked

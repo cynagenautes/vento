@@ -2122,10 +2122,11 @@ static void applySettings(Session *s, rdpSettings *settings) {
        session showing it. */
     freerdp_settings_set_uint32(settings, FreeRDP_ProxyType, PROXY_TYPE_IGNORE);
 
-    /* Where the library would keep its certificate store. Nothing is kept
-       there (the certificate is managed outside the library, below), but the
-       TLS layer still sets up a store at connect, and without a path for one
-       the connection fails before it starts. */
+    /* Where the library would keep its certificate store. No certificate is
+       kept there (they are managed outside the library, below), but the TLS
+       layer still sets up a store at connect, and without a path for one the
+       connection fails before it starts. The library also makes a directory
+       in it for the licences a server with a licence service issues. */
     if (s->configPath) {
         freerdp_settings_set_string(settings, FreeRDP_ConfigPath, s->configPath);
     }
@@ -2138,7 +2139,7 @@ static void applySettings(Session *s, rdpSettings *settings) {
     /* Every certificate goes to onVerifyX509Certificate only, not to the
        known-hosts store under the config path, its JSON certificate list, or
        a certificate authority. The app alone decides, and the library writes
-       nothing. */
+       none of them down. */
     freerdp_settings_set_bool(settings, FreeRDP_ExternalCertificateManagement, TRUE);
 
     /* Network Level Authentication: preferred, required, or refused. Nothing
@@ -2191,10 +2192,9 @@ static void applySettings(Session *s, rdpSettings *settings) {
     freerdp_settings_set_bool(settings, FreeRDP_SupportGraphicsPipeline, gfx);
     freerdp_settings_set_bool(settings, FreeRDP_RemoteFxCodec, rfx);
     /* One switch, not two: with H264 on and AVC444 off, the client advertises
-       capability versions up to 8.1 only (every version from 10 up is inside
-       a branch that needs both), so "H.264 but only AVC420" also means no
-       progressive v2, no scaling and no error-reporting caps. The useful
-       choice is video or no video, which is this pair. */
+       every capability version from 10 up with H.264 disabled, so "H.264 but
+       only AVC420" is H.264 from a server that picks 8.1 and none from any
+       other. The useful choice is video or no video, which is this pair. */
     freerdp_settings_set_bool(settings, FreeRDP_GfxH264, h264);
     freerdp_settings_set_bool(settings, FreeRDP_GfxAVC444, h264);
     freerdp_settings_set_bool(settings, FreeRDP_GfxProgressive, gfx);
