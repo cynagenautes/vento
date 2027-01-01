@@ -15,6 +15,7 @@ import net.pgaskin.remotedesktop.control.input.PhysicalMouse;
 import net.pgaskin.remotedesktop.control.input.Toolbar;
 import net.pgaskin.remotedesktop.control.input.ToolbarMouse;
 import net.pgaskin.remotedesktop.control.input.TouchPanel;
+import net.pgaskin.remotedesktop.control.input.Touchpad;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -43,6 +44,7 @@ public final class Harness implements CursorController.PointerSink, TouchPanel.S
     public final TouchPanel panel;
     public final ToolbarMouse toolbarMouse;
     public final PhysicalMouse physicalMouse;
+    public final Touchpad touchpad;
     public final PhysicalKeyboard physicalKeys = new PhysicalKeyboard(cfg, this);
     public final int viewW = VIEW_W, viewH = VIEW_H;
 
@@ -83,6 +85,7 @@ public final class Harness implements CursorController.PointerSink, TouchPanel.S
         toolbarMouse = new ToolbarMouse(toolbar, cursor,
                 logged("phys ", cursor.newButtonSource()));
         physicalMouse = new PhysicalMouse(cfg, toolbarMouse);
+        touchpad = new Touchpad(cfg, physicalMouse);
     }
 
     public Harness withToolbar() {

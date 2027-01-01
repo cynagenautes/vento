@@ -11,9 +11,11 @@ import android.view.MotionEvent;
  * <p>A trackpad is the same thing here because Android makes it one. From
  * Android 17 a captured trackpad has its gestures recognised by the system, and
  * a finger's motion arrives as a mouse's and a two-finger scroll as a wheel's
- * ({@code View.POINTER_CAPTURE_MODE_RELATIVE}). The speed, the acceleration and
- * the scroll direction are the system's settings, applied before the event
- * reached us. {@link Config#mouseSpeed} is the one dial.
+ * ({@code View.POINTER_CAPTURE_MODE_RELATIVE}). Where the clicks
+ * are and the scroll direction are the system's settings, and it moves 50 pixels
+ * for a millimetre whatever its speed is set to. Or the trackpad's fingers are
+ * captured as they are, and {@link Touchpad} drives this instead.
+ * {@link Config#mouseSpeed} is the one dial.
  *
  * <p>{@code View.requestPointerCapture()} delivers <em>relative</em> deltas and
  * stops the local pointer leaving the window, which is what a remote desktop

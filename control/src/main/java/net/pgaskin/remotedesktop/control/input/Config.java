@@ -22,7 +22,14 @@ public final class Config {
      * trackpad's two-finger scroll arrives as a wheel (Android 17).
      */
     public boolean mouseCapture = true;
-    /** 1.0 is the pointer profile the system already applied. */
+    /**
+     * Work out a captured trackpad's gestures here ({@link Touchpad}), rather than
+     * have the system do it, which ignores the edges of the pad.
+     */
+    public boolean touchpad = true;
+    /** A tap on the trackpad is a click. Only with {@link #touchpad}. */
+    public boolean touchpadTap = true;
+    /** Of what the device reports, or of {@link Touchpad#PX_PER_MM}. */
     public float mouseSpeed = 1.0f;
     /** Notches of the wheel per click sent. */
     public float mouseWheelStep = 1.0f;
@@ -120,6 +127,8 @@ public final class Config {
     /** Take every setting from {@code o}, so that whoever holds this one sees them. */
     public void copyFrom(Config o) {
         mouseCapture = o.mouseCapture;
+        touchpad = o.touchpad;
+        touchpadTap = o.touchpadTap;
         mouseSpeed = o.mouseSpeed;
         mouseWheelStep = o.mouseWheelStep;
         naturalScrolling = o.naturalScrolling;

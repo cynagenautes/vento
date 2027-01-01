@@ -12,6 +12,7 @@ This fork is for devices with a physical keyboard and trackpad, and requires And
 
 - Physical keyboard, mouse, and trackpad support, including the Windows key and other system shortcuts (see [here](./control/README.md) for more info).
 - Raw keyboard input for RDP with a US keyboard, so shortcuts and input methods on Windows work as on a PC.
+- Trackpad gestures which work up to the edges of the trackpad, with a large right-click area.
 - Smooth trackpad scrolling with RDP.
 - Touch input is sent as touches with FreeRDP, and as the left mouse button otherwise.
 - Custom desktop size, and display scale with FreeRDP.

@@ -36,6 +36,7 @@ import net.pgaskin.remotedesktop.control.input.PhysicalMouse;
 import net.pgaskin.remotedesktop.control.input.Toolbar;
 import net.pgaskin.remotedesktop.control.input.ToolbarMouse;
 import net.pgaskin.remotedesktop.control.input.TouchPanel;
+import net.pgaskin.remotedesktop.control.input.Touchpad;
 import net.pgaskin.remotedesktop.control.ui.Chrome;
 import net.pgaskin.remotedesktop.control.ui.TextInput;
 
@@ -135,6 +136,7 @@ public final class SessionView extends View implements CursorController.Listener
     private final Toolbar toolbar;
     private final TouchPanel panel;
     private final ToolbarMouse toolbarMouse;
+    private final Touchpad touchpad;
     private final PhysicalMouse mouse;
     private final PhysicalKeyboard keys;
     private final Chrome chrome;
@@ -234,6 +236,7 @@ public final class SessionView extends View implements CursorController.Listener
         toolbarMouse = new ToolbarMouse(toolbar, cursor, cursor.newButtonSource());
         mouse = new PhysicalMouse(cfg, toolbarMouse);
         mouse.setListener(this);
+        touchpad = new Touchpad(cfg, mouse);
         keys = new PhysicalKeyboard(cfg, this);
         keys.setListener(this);
         chrome = new Chrome(cfg);
@@ -245,7 +248,8 @@ public final class SessionView extends View implements CursorController.Listener
         setFocusable(true);
         setFocusableInTouchMode(true);
         // A captured mouse or trackpad, as it moves rather than once a frame.
-        requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_TRACKBALL);
+        requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_TRACKBALL
+                | InputDevice.SOURCE_CLASS_POSITION);
     }
 
     public Config config() {
@@ -527,6 +531,7 @@ public final class SessionView extends View implements CursorController.Listener
     /** Let go of every mouse button and key that is held at the far end. */
     private void releaseInput() {
         toolbarMouse.cancel(); // before the mouse, whose release would press it
+        touchpad.cancel();
         mouse.cancel();
         keys.releaseAll();
     }
@@ -598,9 +603,12 @@ public final class SessionView extends View implements CursorController.Listener
         return mouse.onGenericMotionEvent(ev) || super.onGenericMotionEvent(ev);
     }
 
-    /** A captured mouse, where the coordinates are already deltas. */
+    /** A captured trackpad's fingers, or a mouse, whose coordinates are already deltas. */
     @Override
     public boolean onCapturedPointerEvent(MotionEvent ev) {
+        if (Touchpad.isTouchpad(ev)) {
+            return touchpad.onCapturedPointerEvent(ev);
+        }
         return mouse.onCapturedPointerEvent(ev) || super.onCapturedPointerEvent(ev);
     }
 
@@ -611,7 +619,12 @@ public final class SessionView extends View implements CursorController.Listener
             // The pointer may have returned to the system with a button down,
             // which the far end would keep holding.
             toolbarMouse.cancel();
+            touchpad.cancel();
             mouse.cancel();
+            if (recapture) {
+                recapture = false;
+                syncPointerCapture();
+            }
         }
         invalidate();
     }
@@ -635,9 +648,22 @@ public final class SessionView extends View implements CursorController.Listener
         }
     }
 
+    /** What a trackpad was last captured as, and whether to capture it again. */
+    private int captureMode;
+    private boolean recapture;
+
     private void syncPointerCapture() {
         if (cfg.mouseCapture && hasWindowFocus() && isFocused()) {
-            requestPointerCapture();
+            final int mode = cfg.touchpad
+                    ? POINTER_CAPTURE_MODE_ABSOLUTE : POINTER_CAPTURE_MODE_RELATIVE;
+            if (hasPointerCapture() && mode != captureMode) {
+                // Asking again while it is captured does nothing.
+                recapture = true;
+                releasePointerCapture();
+                return;
+            }
+            captureMode = mode;
+            requestPointerCapture(mode);
         } else if (hasPointerCapture()) {
             releasePointerCapture();
         }
@@ -659,6 +685,9 @@ public final class SessionView extends View implements CursorController.Listener
      */
     @Override
     public boolean dispatchKeyEventPreIme(KeyEvent ev) {
+        if (ev.getAction() == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(ev.getKeyCode())) {
+            touchpad.typed(ev.getEventTime());
+        }
         // Before the input method, which would keep the likes of Ctrl+Space. What
         // is refused here goes on to it, and is refused again below.
         return cfg.keysBeforeIme && keys.onKeyEvent(ev) || super.dispatchKeyEventPreIme(ev);

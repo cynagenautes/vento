@@ -126,14 +126,25 @@ go out as deltas, the position stands still, and the viewport follows nothing.
 `View.requestPointerCapture()` delivers **relative** motion and stops the local
 pointer leaving the window, and from Android 17 a captured trackpad's gestures are
 recognised by the system and reported as a mouse's motion and a wheel
-(`POINTER_CAPTURE_MODE_RELATIVE`, the default). Before that it delivered raw finger
-positions, which nothing here reads. The speed, the acceleration and the scroll
-direction are the system's settings, applied before the event arrives.
+(`POINTER_CAPTURE_MODE_RELATIVE`, the default). It moves
+50 pixels for a millimetre there, whatever the system's pointer speed is.
 
 Capture ends on every focus loss and there is no callback offering it back, so it
 is re-requested on every focus gain. The uncaptured path is kept, and derives
 deltas from successive positions; there a trackpad's two-finger scroll is a fake
 finger, told apart by its classification.
+
+**The fingers themselves**, by default (`Touchpad`, `Config.touchpad`). Android's
+recognition cannot be adjusted by an app, and it takes a finger landing within 8 mm
+of the left or right edge for a palm, does not follow one along the bottom, and has a
+right button 20 mm wide. So the trackpad is captured with
+`POINTER_CAPTURE_MODE_ABSOLUTE` and recognised here, in millimetres: one finger
+moves, two scroll, a tap is a click, and a push of the pad is the right button with
+two fingers or in the lower right (the right half, the bottom 30%), the middle one
+with three, and the left one otherwise. It moves and scrolls by what the system does.
+A push does not move the cursor until the finger has clearly gone somewhere, a thumb
+resting at the bottom is not a second finger, and one that lands just after a key is
+held back. It drives `PhysicalMouse`, so all below is the same.
 
 Buttons come from `MotionEvent.getButtonState()` as a whole mask, which is why
 `MouseSink` takes a mask, and include back and forward. The wheel accumulates in
@@ -241,6 +252,7 @@ other edge: it changes sides when the pointer crosses the middle.
 | `CursorController` | cursor position in desktop pixels, button state, event coalescing and deduplication |
 | `input/Config` | every tunable |
 | `input/PhysicalMouse`, `input/WheelSteps` | a mouse or trackpad: relative motion, the button mask, the wheel |
+| `input/Touchpad` | a trackpad's fingers → a mouse's motion, buttons and wheel |
 | `input/PhysicalKeyboard` | keycode + modifiers → keysym, held keys, repeat, the keys we keep |
 | `input/TouchPanel` | fingers, as touches or as the left button |
 | `input/Toolbar`, `input/ToolbarMouse` | the toolbar: geometry, pressing and dragging it |
