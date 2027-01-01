@@ -38,6 +38,13 @@ public final class Config {
      * ({@code WindowManager.LayoutParams#setKeyboardCaptureEnabled}).
      */
     public boolean keyboardCapture = true;
+    /**
+     * Take every key before this device's input method does, so that the one at
+     * the far end is the only one: an input method keeps the shortcuts that
+     * switch it, Ctrl+Space among them, and a Japanese keyboard's conversion
+     * keys, and nobody further on ever sees them. Off is for composing here.
+     */
+    public boolean keysBeforeIme = true;
 
     // ---- the pointer events that go out --------------------------------------
 
@@ -97,6 +104,7 @@ public final class Config {
         mouseWheelStep = o.mouseWheelStep;
         naturalScrolling = o.naturalScrolling;
         keyboardCapture = o.keyboardCapture;
+        keysBeforeIme = o.keysBeforeIme;
         coalescePointerEvents = o.coalescePointerEvents;
         dedupePointerEvents = o.dedupePointerEvents;
         panMarginInsets = o.panMarginInsets;

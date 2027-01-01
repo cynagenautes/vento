@@ -168,9 +168,14 @@ which the host does for `Config.keyboardCapture`.
 
 ### An input method
 
-`ui/TextInput`, `input/TextDelta`. A key goes to the input method before it comes
-to the view, and one that composes keeps it and answers with text, so the session
-is an editor with no document behind it. An input method revises its composing
+By default there is none: the host takes every key before the input method does
+(`View.dispatchKeyEventPreIme`, for `Config.keysBeforeIme`), since the far end has
+its own. An input method keeps the shortcuts that switch it, Ctrl+Space among
+them, and a Japanese keyboard's conversion keys, and nobody further on sees them.
+
+With that off, `ui/TextInput` and `input/TextDelta`. A key goes to the input method
+before it comes to the view, and one that composes keeps it and answers with text,
+so the session is an editor with no document behind it. An input method revises its composing
 region by sending it again in full, so `TextDelta` keeps what was sent and emits
 the *difference*: common prefix kept, the rest of the old region backspaced, the
 rest of the new one typed. `setComposingRegion` is refused, a deletion ends the

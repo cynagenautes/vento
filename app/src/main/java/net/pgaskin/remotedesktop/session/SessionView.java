@@ -650,6 +650,14 @@ public final class SessionView extends View implements CursorController.Listener
      * for a sheet open over this screen.
      */
     @Override
+    public boolean dispatchKeyEventPreIme(KeyEvent ev) {
+        // Before the input method, which would keep the likes of Ctrl+Space. What
+        // is refused here goes on to it, and is refused again below.
+        return cfg.keysBeforeIme && keys.onKeyEvent(ev) || super.dispatchKeyEventPreIme(ev);
+    }
+
+    /** The same after the input method, for the keys it was given and left alone. */
+    @Override
     public boolean dispatchKeyEvent(KeyEvent ev) {
         if (keys.onKeyEvent(ev)) {
             return true;
