@@ -379,6 +379,14 @@ public interface Backend {
     default void pointerRelative(int dx, int dy, int buttonMask) {
     }
 
+    /**
+     * The wheel turned, in 120ths of a notch, where the pointer is: positive is
+     * up and to the right. For a protocol whose wheel is finer than the mask's
+     * buttons; another ignores it, and the caller uses those.
+     */
+    default void wheel(int horizontal, int vertical) {
+    }
+
     /** What a finger on a touch panel did; numbered as in {@code vento/backend.h}. */
     enum Touch {
         DOWN, MOVE, UP,

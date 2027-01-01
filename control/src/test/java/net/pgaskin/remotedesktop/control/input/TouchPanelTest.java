@@ -99,7 +99,8 @@ public class TouchPanelTest {
         final Harness h = new Harness().reset();
         final float ox = h.viewport.originX(), oy = h.viewport.originY();
         h.down(0, 100, 200).up(0);
-        assertEquals(List.of("180,380 LEFT", "180,380 -"), h.pointer);
+        // The pointer is there before it is pressed.
+        assertEquals(List.of("180,380 -", "180,380 LEFT", "180,380 -"), h.pointer);
         assertEquals("the desktop stays under the finger", ox, h.viewport.originX(), 0.01f);
         assertEquals(oy, h.viewport.originY(), 0.01f);
         assertEquals(List.of(), h.fingers);
@@ -109,7 +110,8 @@ public class TouchPanelTest {
     public void aStrokeIsADrag() {
         final Harness h = new Harness().reset();
         h.down(0, 100, 200).move(0, 150, 220).up(0, 160, 230);
-        assertEquals(List.of("180,380 LEFT", "230,400 LEFT", "240,410 -"), h.pointer);
+        assertEquals(List.of("180,380 -", "180,380 LEFT", "230,400 LEFT",
+                "240,410 LEFT", "240,410 -"), h.pointer);
     }
 
     /** A hand resting on the screen is not a second pointer. */

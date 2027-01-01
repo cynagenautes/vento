@@ -354,6 +354,13 @@ pub trait Backend: Send + Sync {
         let _ = (dx, dy, button_mask);
     }
 
+    /// The wheel turned, in 120ths of a notch, where the pointer is: positive
+    /// is up and to the right. For a protocol whose wheel is finer than the
+    /// mask's buttons; other backends ignore it.
+    fn wheel(&self, horizontal: i32, vertical: i32) {
+        let _ = (horizontal, vertical);
+    }
+
     /// One finger did `phase` at a point of the desktop, for a far end that
     /// has a touch panel of its own to put it on. `id` tells the fingers that
     /// are down at once apart. Only meaningful while [`Facts::can_touch`];

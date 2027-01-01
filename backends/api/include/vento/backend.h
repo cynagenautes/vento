@@ -368,6 +368,10 @@ typedef struct vento_session_ops {
        tells the fingers that are down at once apart, and is free again after
        an up or a cancel. Dropped unless `can_touch`. */
     void (*touch)(vento_session *s, int id, int phase, int x, int y);
+    /* The wheel turned, in 120ths of a notch, where the pointer is: positive
+       is up and to the right. NULL when the protocol has no wheel finer than
+       the button mask's. */
+    void (*wheel)(vento_session *s, int horizontal, int vertical);
 } vento_session_ops;
 
 /* Whether `s`'s table has a non-NULL `member`: the table's `size` covers

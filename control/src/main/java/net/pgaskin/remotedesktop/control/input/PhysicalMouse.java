@@ -109,7 +109,8 @@ public final class PhysicalMouse {
      * Wheel motion in notches: 1.0 is one detent, and a high-resolution wheel or
      * a laptop touchpad sends fractions of one. Accumulated rather than rounded,
      * so a precision wheel produces the same number of clicks per turn as a
-     * detented one instead of a click per event or none at all.
+     * detented one instead of a click per event or none at all. A far end that
+     * takes the fractions is sent them as they are ({@link Config#fineScroll}).
      */
     public void scroll(float hscroll, float vscroll) {
         if (hscroll == 0 && vscroll == 0) {
@@ -117,6 +118,11 @@ public final class PhysicalMouse {
         }
         seen = true;
         final float sign = cfg.naturalScrolling ? -1.0f : 1.0f;
+        if (cfg.fineScroll) {
+            final float notches = sign / cfg.mouseWheelStep;
+            sink.mouseWheel(hscroll * notches, vscroll * notches);
+            return;
+        }
         // Android's vertical axis is positive *up*; the wheel buttons count
         // down.
         wheel.add(hscroll * sign, -vscroll * sign, cfg.mouseWheelStep);

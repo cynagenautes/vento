@@ -115,6 +115,10 @@ impl Backend for IronRdp {
         );
     }
 
+    fn wheel(&self, horizontal: i32, vertical: i32) {
+        self.session.client.wheel(horizontal, vertical);
+    }
+
     fn key_down(&self, keysym: u32, key_id: i64) {
         self.session.client.key_down(keysym, key_id);
     }

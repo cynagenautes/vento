@@ -306,6 +306,8 @@ public final class SessionActivity extends Activity
         // RDP's keyboard is positions, and both backends tell the server it is a
         // US one. The others are told characters.
         config.keyPositions &= RDP_BACKENDS.contains(backendId());
+        // And its wheel turns by 120ths of a notch, where a button is a whole one.
+        config.fineScroll &= RDP_BACKENDS.contains(backendId());
         return config;
     }
 

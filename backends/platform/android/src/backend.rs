@@ -251,6 +251,10 @@ pub const METHODS: &[NativeMethod] = &[
         error_policy = LogErrorAndDefault,
     },
     native_method! {
+        fn wheel(handle: jlong, horizontal: jint, vertical: jint),
+        error_policy = LogErrorAndDefault,
+    },
+    native_method! {
         fn touch(handle: jlong, id: jint, phase: jint, x: jint, y: jint),
         error_policy = LogErrorAndDefault,
     },
@@ -500,6 +504,19 @@ fn pointer_relative<'local>(
 ) -> Result<(), Error> {
     if let Some(backend) = unsafe { backend(handle) } {
         backend.pointer_relative(dx, dy, button_mask);
+    }
+    Ok(())
+}
+
+fn wheel<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    horizontal: jint,
+    vertical: jint,
+) -> Result<(), Error> {
+    if let Some(backend) = unsafe { backend(handle) } {
+        backend.wheel(horizontal, vertical);
     }
     Ok(())
 }

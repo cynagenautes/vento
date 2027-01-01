@@ -87,9 +87,12 @@ be.
 
 ## What goes out
 
-Motion is coalesced to one event per frame — a button change flushes immediately,
-so a click is never delayed — and an event whose position **and** buttons are
-identical to the last one sent is dropped. Both are safe only because the protocol
+The first event of a movement goes at once and the rest at least 8 ms apart, each
+with everything since the last — a button change flushes immediately, so a click is
+never delayed — and an event whose position **and** buttons are identical to the
+last one sent is dropped. The interval is not the display's frame, since the display
+may have been slowed down to save power, and the host asks for the captured
+pointer's events unbuffered for the same reason. Both are safe only because the protocol
 is absolute: a dropped duplicate cannot lose distance the way a dropped relative
 delta would.
 
@@ -135,7 +138,8 @@ finger, told apart by its classification.
 Buttons come from `MotionEvent.getButtonState()` as a whole mask, which is why
 `MouseSink` takes a mask, and include back and forward. The wheel accumulates in
 notches, so a trackpad or a high-resolution wheel produces the same clicks per
-turn as a detented one.
+turn as a detented one. Where the far end's wheel is finer than clicks, as RDP's is
+(`Config.fineScroll`), the fractions go as they are, in 120ths of a notch.
 
 ## A keyboard
 

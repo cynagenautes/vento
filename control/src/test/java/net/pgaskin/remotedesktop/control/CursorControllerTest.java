@@ -98,20 +98,36 @@ public class CursorControllerTest {
         assertEquals(0f, cursor.y(), 1e-3);
     }
 
+    /** The first at once, and the rest together an interval later. */
     @Test
-    public void motionIsCoalescedToOneEventPerFrame() {
+    public void motionIsSentAtOnceAndThenPaced() {
+        cursor.mouseMove(10, 0);
+        assertEquals("nothing waits for a frame", 1, out.events.size());
         cursor.mouseMove(10, 0);
         cursor.mouseMove(10, 0);
-        cursor.mouseMove(10, 0);
-        assertEquals("nothing sent yet", 0, out.events.size());
+        clock.advance(cfg.pointerIntervalMs - 1);
+        assertEquals("not yet", 1, out.events.size());
 
-        clock.advance(clock.frameMs);
-        assertEquals(1, out.events.size());
+        clock.advance(1);
+        assertEquals(2, out.events.size());
         assertEquals("and it carries the accumulated position",
-                FB_W / 2f + 30, out.events.get(0)[0], 1e-3);
+                FB_W / 2f + 30, out.events.get(1)[0], 1e-3);
 
         clock.advance(clock.frameMs * 4);
-        assertEquals("no repeats once it is idle", 1, out.events.size());
+        assertEquals("no repeats once it is idle", 2, out.events.size());
+        assertEquals("and nothing left running", 0, clock.pending());
+    }
+
+    /** A mouse that reports every millisecond is heard at the interval. */
+    @Test
+    public void aFastMouseDoesNotFloodTheFarEnd() {
+        for (int i = 0; i < 80; i++) {
+            cursor.mouseMove(1, 0);
+            clock.advance(1);
+        }
+        clock.advance(cfg.pointerIntervalMs);
+        assertEquals(11, out.events.size());
+        assertEquals(FB_W / 2f + 80, out.events.get(10)[0], 1e-3);
     }
 
     @Test
@@ -126,15 +142,16 @@ public class CursorControllerTest {
     @Test
     public void buttonChangesFlushImmediately() {
         cursor.mouseMove(10, 0);
-        assertEquals(0, out.events.size());
+        cursor.mouseMove(10, 0);
+        assertEquals(1, out.events.size());
         cursor.mouseDown(Button.LEFT.mask());
         assertEquals("the pending motion is flushed with the press, not after it",
-                1, out.events.size());
-        assertEquals(FB_W / 2f + 10, out.events.get(0)[0], 1e-3);
-        assertEquals(Button.LEFT.mask(), (int) out.events.get(0)[2]);
+                2, out.events.size());
+        assertEquals(FB_W / 2f + 20, out.events.get(1)[0], 1e-3);
+        assertEquals(Button.LEFT.mask(), (int) out.events.get(1)[2]);
 
         clock.advance(clock.frameMs * 4);
-        assertEquals("and no duplicate frame callback survives", 1, out.events.size());
+        assertEquals("and not sent again", 2, out.events.size());
     }
 
     @Test

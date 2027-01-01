@@ -19,7 +19,7 @@ import java.util.List;
  * move the cursor in <em>desktop</em> space, clamp it to the framebuffer, then
  * ask the viewport to re-centre on it. See {@link Viewport#centreOn}.
  *
- * <p>Unlike the original, motion is coalesced to one pointer event per frame
+ * <p>Unlike the original, motion is coalesced to one pointer event every few milliseconds
  * (button changes always flush immediately, so a wheel click's down/up pair is
  * never collapsed).
  */
@@ -36,11 +36,22 @@ public final class CursorController implements MouseSink {
          */
         default void pointerEventRelative(int dx, int dy, int buttons) {
         }
+
+        /**
+         * The wheel turned, in 120ths of a notch ({@link #WHEEL_NOTCH}):
+         * positive is up and to the right. Where the pointer was last sent.
+         * Defaulted because only {@link Config#fineScroll} brings it about.
+         */
+        default void wheelEvent(int horizontal, int vertical) {
+        }
     }
 
     public interface Listener {
         void onCursorChanged();
     }
+
+    /** What a notch of the wheel is to a {@link PointerSink}, as it is to Windows. */
+    public static final int WHEEL_NOTCH = 120;
 
     private final Config cfg;
     private final Viewport viewport;
@@ -60,11 +71,19 @@ public final class CursorController implements MouseSink {
     // one, so rounding every event on its own would send nothing at all.
     private float owedX, owedY;
 
+    // The same for the wheel, in 120ths of a notch.
+    private float owedWheelH, owedWheelV;
+
     private final Scheduler scheduler;
-    private boolean framePending;
-    private final Runnable frameCallback = () -> {
-        framePending = false;
-        emit();
+    // Whether an event went out less than an interval ago, and whether anything
+    // has happened since that it did not say.
+    private boolean pacing;
+    private boolean pending;
+    private final Runnable paceCallback = () -> {
+        pacing = false;
+        if (pending) {
+            post();
+        }
     };
 
     private int eventCount;
@@ -266,6 +285,12 @@ public final class CursorController implements MouseSink {
         unpress(own, mask);
     }
 
+    @Override
+    public void mouseWheel(float horizontal, float vertical) {
+        owedWheelH += horizontal * WHEEL_NOTCH;
+        owedWheelV += vertical * WHEEL_NOTCH;
+        post();
+    }
 
     // ---- button sources ---------------------------------------------------
 
@@ -296,6 +321,10 @@ public final class CursorController implements MouseSink {
                 unpress(mask, m);
             }
 
+            @Override
+            public void mouseWheel(float horizontal, float vertical) {
+                CursorController.this.mouseWheel(horizontal, vertical);
+            }
         };
     }
 
@@ -334,22 +363,26 @@ public final class CursorController implements MouseSink {
 
     // ---- event plumbing ---------------------------------------------------
 
+    /**
+     * Something changed. The first event of a movement goes at once and the rest
+     * an interval apart, each with everything since the last: nothing waits for
+     * longer than that, and a fast mouse does not flood the far end.
+     */
     private void post() {
         if (!cfg.coalescePointerEvents) {
             emit();
             return;
         }
-        if (!framePending) {
-            framePending = true;
-            scheduler.postFrame(frameCallback);
+        pending = true;
+        if (!pacing) {
+            emit();
+            pacing = true;
+            scheduler.postDelayed(paceCallback, cfg.pointerIntervalMs);
         }
     }
 
+    /** Now, whenever the last one was: a click is never late. */
     private void flush() {
-        if (framePending) {
-            framePending = false;
-            scheduler.removeFrame(frameCallback);
-        }
         emit();
     }
 
@@ -359,10 +392,24 @@ public final class CursorController implements MouseSink {
      * and viewport have already been updated by the caller.
      */
     private void emit() {
+        pending = false;
         if (relative) {
             emitRelative();
-            return;
+        } else {
+            emitAbsolute();
         }
+        // After the position, since a wheel turns what the pointer is over.
+        final int h = (int) owedWheelH;
+        final int v = (int) owedWheelV;
+        if (h != 0 || v != 0) {
+            owedWheelH -= h;
+            owedWheelV -= v;
+            eventCount++;
+            out.wheelEvent(h, v);
+        }
+    }
+
+    private void emitAbsolute() {
         if (cfg.dedupePointerEvents && everSent
                 && x == sentX && y == sentY && buttons == sentButtons) {
             suppressedCount++;
@@ -377,7 +424,7 @@ public final class CursorController implements MouseSink {
     }
 
     /**
-     * The relative half of {@link #emit}: send what is owed, keep the fraction.
+     * The relative half of it: send what is owed, keep the fraction.
      *
      * <p>The dedupe is the other one's mirror image: nothing has changed if
      * there is no movement owed and the mask has not changed. A second delta

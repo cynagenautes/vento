@@ -21,4 +21,11 @@ public interface MouseSink {
 
     /** Release the buttons in {@code mask}. */
     void mouseUp(int mask);
+
+    /**
+     * The wheel turned this many notches, in fractions of one: positive is up
+     * and to the right. Only with {@link Config#fineScroll}; without it a notch
+     * is a press of a wheel {@link Button}.
+     */
+    void mouseWheel(float horizontal, float vertical);
 }

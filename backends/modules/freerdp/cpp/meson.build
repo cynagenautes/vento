@@ -34,12 +34,13 @@ else
       c_args: warning_args,
       link_with: freerdp_lib)
     # The session's pure parts, which the test includes rather than links,
-    # with the two input calls the keys go through wrapped.
+    # with the input calls the keys and the wheel go through wrapped.
     test('vento_freerdp_test', executable('vento_freerdp_test', 'freerdp_test.c', linux_log_c,
       include_directories: freerdp_module_inc,
       c_args: warning_args,
       link_args: ['-Wl,--wrap=freerdp_input_send_keyboard_event',
-                  '-Wl,--wrap=freerdp_input_send_unicode_keyboard_event'],
+                  '-Wl,--wrap=freerdp_input_send_unicode_keyboard_event',
+                  '-Wl,--wrap=freerdp_input_send_mouse_event'],
       link_depends: backend_link_depends,
       dependencies: freerdp_dep))
   endif

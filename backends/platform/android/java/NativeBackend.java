@@ -143,6 +143,8 @@ public final class NativeBackend implements Backend {
 
         void pointerRelative(long handle, int dx, int dy, int buttonMask);
 
+        void wheel(long handle, int horizontal, int vertical);
+
         /** {@code phase} is a {@link Touch}'s ordinal. */
         void touch(long handle, int id, int phase, int x, int y);
 
@@ -549,6 +551,14 @@ public final class NativeBackend implements Backend {
         final long h = handle;
         if (h != 0) {
             natives.pointerRelative(h, dx, dy, buttonMask);
+        }
+    }
+
+    @Override
+    public void wheel(int horizontal, int vertical) {
+        final long h = handle;
+        if (h != 0) {
+            natives.wheel(h, horizontal, vertical);
         }
     }
 

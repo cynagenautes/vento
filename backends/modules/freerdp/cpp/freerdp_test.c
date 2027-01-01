@@ -29,6 +29,25 @@ static int failures;
         }                                                                             \
     } while (0)
 
+/* ---- what the pointer sent ---------------------------------------------- */
+
+typedef struct {
+    UINT16 flags, x, y;
+} SentMouse;
+
+static SentMouse mouse[64];
+static int nmouse;
+
+BOOL __wrap_freerdp_input_send_mouse_event(rdpInput *input, UINT16 flags, UINT16 x, UINT16 y);
+
+BOOL __wrap_freerdp_input_send_mouse_event(rdpInput *input, UINT16 flags, UINT16 x, UINT16 y) {
+    (void) input;
+    if (nmouse < 64) {
+        mouse[nmouse++] = (SentMouse){flags, x, y};
+    }
+    return TRUE;
+}
+
 /* ---- what the keys sent ------------------------------------------------- */
 
 typedef struct {
@@ -195,6 +214,16 @@ static void testKeysyms(void) {
     key(0xff13, KEY_PAUSE, 0, 0);
     key(0xff95, 0x47, 0, 0); /* KP_Home */
     key(0xffb7, 0x47, 0, 0); /* KP_7, the same scancode */
+    /* A key's position goes through the control layer as the unshifted US
+       character of it (Keysym.fromUsPosition), and comes out as itself. */
+    static const char POSITIONS[] =
+            "  1234567890-=  qwertyuiop[]  asdfghjkl;'` \\zxcvbnm,./";
+    for (UINT16 code = 0; code < sizeof(POSITIONS) - 1; code++) {
+        if (POSITIONS[code] != ' ') {
+            key((UINT32) POSITIONS[code], code, 0, 0);
+        }
+    }
+    key(0xffe5, 0x3a, 0, 0);            /* Caps_Lock */
     key(0xffbd, KEY_NONE, 0, '=');      /* KP_Equal: no scancode */
     key(0xe9, KEY_NONE, 0, 0xe9);       /* eacute, Latin-1 as itself */
     key(0x10020ac, KEY_NONE, 0, 0x20ac); /* the euro sign */
@@ -509,6 +538,49 @@ static UINT fakeTouchCancel(RdpeiClientContext *c, INT32 id, INT32 x, INT32 y, I
     return countTouch(&cancels, id, x, y);
 }
 
+static void testWheel(void) {
+    Session *s = testSession();
+
+    /* Where the pointer was last sent, in two's complement with the sign in
+       the ninth bit. */
+    op_pointer(&s->base, 100, 200, 0);
+    op_wheel(&s->base, 0, 30);
+    drainCommands(s);
+    nmouse = 0;
+    op_wheel(&s->base, 0, 30);
+    drainCommands(s);
+    CHECK(nmouse == 1 && mouse[0].flags == (PTR_FLAGS_WHEEL | 30));
+    CHECK(mouse[0].x == 100 && mouse[0].y == 200);
+    nmouse = 0;
+    op_wheel(&s->base, -1, 0);
+    drainCommands(s);
+    CHECK(nmouse == 1 && mouse[0].flags == (PTR_FLAGS_HWHEEL | PTR_FLAGS_WHEEL_NEGATIVE | 0xff));
+
+    /* A whole notch is what the mask's buttons send. */
+    nmouse = 0;
+    op_wheel(&s->base, 0, -120);
+    op_pointer(&s->base, 100, 200, 0x10);
+    drainCommands(s);
+    CHECK(nmouse == 3 && mouse[0].flags == mouse[2].flags);
+
+    /* Queued together they are one distance, sent a notch at a time. */
+    nmouse = 0;
+    op_wheel(&s->base, 0, 100);
+    op_wheel(&s->base, 0, 150);
+    CHECK(queued(s) == 1);
+    drainCommands(s);
+    CHECK(nmouse == 3 && mouse[0].flags == (PTR_FLAGS_WHEEL | 120)
+          && mouse[1].flags == (PTR_FLAGS_WHEEL | 120)
+          && mouse[2].flags == (PTR_FLAGS_WHEEL | 10));
+
+    s->viewOnly = 1;
+    nmouse = 0;
+    op_wheel(&s->base, 0, 120);
+    drainCommands(s);
+    CHECK(nmouse == 0);
+    freeTestSession(s);
+}
+
 static void testTouch(void) {
     Session *s = testSession();
     RdpeiClientContext panel = {0};
@@ -726,6 +798,7 @@ int main(void) {
     testFlatten();
     testBuildLayout();
     testDisplayControl();
+    testWheel();
     testTouch();
     testH264();
     testSoundSwitch();

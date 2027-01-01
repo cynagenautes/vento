@@ -26,6 +26,11 @@ public final class Config {
     public float mouseSpeed = 1.0f;
     /** Notches of the wheel per click sent. */
     public float mouseWheelStep = 1.0f;
+    /**
+     * Send the wheel as it turned, in fractions of a notch, rather than whole
+     * clicks. For a far end that takes them: the host turns it off for any other.
+     */
+    public boolean fineScroll = true;
     /** Invert both scroll axes, on top of what the system does. */
     public boolean naturalScrolling = false;
 
@@ -55,8 +60,16 @@ public final class Config {
 
     // ---- the pointer events that go out --------------------------------------
 
-    /** One event per frame rather than one per sample. */
+    /**
+     * At most one event every {@link #pointerIntervalMs} rather than one per
+     * sample: a gaming mouse reports a thousand times a second.
+     */
     public boolean coalescePointerEvents = true;
+    /**
+     * Not the display's frame, which is much longer where the display has been
+     * slowed down to save power.
+     */
+    public int pointerIntervalMs = 8;
     /**
      * Skip an event identical to the last one sent. Only the wire message: an
      * absolute position repeated says nothing, where a relative one would.
@@ -113,7 +126,9 @@ public final class Config {
         keyboardCapture = o.keyboardCapture;
         keysBeforeIme = o.keysBeforeIme;
         keyPositions = o.keyPositions;
+        fineScroll = o.fineScroll;
         coalescePointerEvents = o.coalescePointerEvents;
+        pointerIntervalMs = o.pointerIntervalMs;
         dedupePointerEvents = o.dedupePointerEvents;
         panMarginInsets = o.panMarginInsets;
         panMarginPx = o.panMarginPx;

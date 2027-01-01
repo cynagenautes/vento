@@ -407,6 +407,14 @@ impl CSession {
         })
     }
 
+    fn wheel(&self, horizontal: i32, vertical: i32) {
+        self.call((), || {
+            if let Some(wheel) = optional!(self.ops(), wheel) {
+                unsafe { wheel(self.session, horizontal, vertical) }
+            }
+        })
+    }
+
     fn monitors(&self) -> Vec<i32> {
         let Some(_entered) = self.enter() else {
             return Vec::new();
@@ -711,6 +719,10 @@ impl CBackend {
 impl Backend for CBackend {
     fn pointer(&self, x: i32, y: i32, button_mask: i32) {
         self.session.pointer(x, y, button_mask & 0x1ff);
+    }
+
+    fn wheel(&self, horizontal: i32, vertical: i32) {
+        self.session.wheel(horizontal, vertical);
     }
 
     fn touch(&self, id: i32, phase: TouchPhase, x: i32, y: i32) {

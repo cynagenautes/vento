@@ -23,7 +23,9 @@ public class PhysicalMouseTest {
     private static final int BACK = 8, FORWARD = 16;
 
     private static Harness mouse() {
-        return new Harness().reset();
+        final Harness h = new Harness().reset();
+        h.cfg.fineScroll = false;
+        return h;
     }
 
     // ---- buttons -----------------------------------------------------------
@@ -137,6 +139,45 @@ public class PhysicalMouseTest {
         h.physicalMouse.scroll(0, -0.25f);
         assertEquals(List.of("phys down WHEEL_DOWN", "phys up WHEEL_DOWN"),
                 h.mouse);
+    }
+
+    /** Where the far end takes them, the fractions go as they came. */
+    @Test
+    public void aFineWheelIsSentAsItTurns() {
+        final Harness h = mouse();
+        h.cfg.fineScroll = true;
+        h.physicalMouse.scroll(0, -0.25f);
+        assertEquals("down is negative, as Windows counts",
+                List.of("phys wheel 0.00,-0.25"), h.mouse);
+        assertTrue(h.pointer.toString(), h.pointer.contains("wheel 0,-30"));
+
+        h.frame().reset();
+        h.cfg.naturalScrolling = true;
+        h.cfg.mouseWheelStep = 2.0f;
+        h.physicalMouse.scroll(1, -1);
+        assertTrue(h.pointer.toString(), h.pointer.contains("wheel -60,60"));
+    }
+
+    /** Less than the far end can be told is owed rather than lost. */
+    @Test
+    public void nothingOfAFineWheelIsLost() {
+        final Harness h = mouse();
+        h.cfg.fineScroll = true;
+        for (int i = 0; i < 1000; i++) {
+            h.physicalMouse.scroll(0, 1 / 256f);
+            h.clock.advance(1);
+        }
+        h.clock.advance(100);
+        int total = 0;
+        int events = 0;
+        for (String e : h.pointer) {
+            if (e.startsWith("wheel 0,")) {
+                total += Integer.parseInt(e.substring("wheel 0,".length()));
+                events++;
+            }
+        }
+        assertEquals(1000 * 120 / 256f, total, 1.0f);
+        assertTrue("paced: " + events, events <= 126);
     }
 
     @Test

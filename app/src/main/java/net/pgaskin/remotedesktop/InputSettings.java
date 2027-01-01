@@ -102,6 +102,9 @@ public final class InputSettings {
             number("mouseSpeed", "Mouse and trackpad speed",
                     "Multiplier for pointer motion, on top of the system's own setting.",
                     c -> c.mouseSpeed, (c, v) -> c.mouseSpeed = v),
+            bool("fineScroll", "Smooth scrolling for RDP",
+                    "Send small scroll movements as they happen instead of whole wheel steps. Turn off if a Windows app scrolls too far or not at all.",
+                    c -> c.fineScroll, (c, v) -> c.fineScroll = v),
             number("mouseWheelStep", "Scroll step",
                     "Wheel detents per scroll event sent. Increase for high-resolution wheels.",
                     c -> c.mouseWheelStep, (c, v) -> c.mouseWheelStep = v));

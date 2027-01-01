@@ -483,6 +483,28 @@ impl Client {
         self.apply(ops);
     }
 
+    /// A turn of the wheel in 120ths of a notch, in events of a notch at
+    /// most, since one holds nine bits. Where the pointer was last moved to.
+    pub fn wheel(&self, horizontal: i32, vertical: i32) {
+        if self.shared.view_only.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut ops = Vec::with_capacity(2);
+        for (is_vertical, mut units) in [(true, vertical), (false, horizontal)] {
+            while units != 0 {
+                let part = units.clamp(-i32::from(WHEEL_UNITS), i32::from(WHEEL_UNITS));
+                units -= part;
+                ops.push(Operation::WheelRotations(WheelRotations {
+                    is_vertical,
+                    rotation_units: part as i16,
+                }));
+            }
+        }
+        if !ops.is_empty() {
+            self.apply(ops);
+        }
+    }
+
     pub fn key_down(&self, keysym: u32, key_id: i64) {
         if self.shared.view_only.load(Ordering::Relaxed) {
             return;
@@ -2061,6 +2083,27 @@ mod tests {
         }
         // move+wheel, nothing, nothing, press, release.
         assert_eq!(frames, 3, "a held wheel bit scrolled more than once");
+    }
+
+    /// A turn of the wheel is a distance: sent whole, in events that can hold
+    /// it, and not at all when there is none or when only watching.
+    #[test]
+    fn a_fine_wheel_is_sent_as_it_turns() {
+        let client = Client::new();
+        client.shared.running.store(true, Ordering::Release);
+        client.wheel(0, 30);
+        client.wheel(-1, 0);
+        client.wheel(0, 0);
+        client.wheel(0, -1000);
+        client.shared.view_only.store(true, Ordering::Relaxed);
+        client.wheel(0, 30);
+
+        let rx = client.rx.lock().unwrap().take().unwrap();
+        let mut frames = 0;
+        while let Ok(Out::Bytes(_)) = rx.try_recv() {
+            frames += 1;
+        }
+        assert_eq!(frames, 3, "one frame per turn, and none for nothing");
     }
 
     /// A release names the same key as its press, an unmatched one sends

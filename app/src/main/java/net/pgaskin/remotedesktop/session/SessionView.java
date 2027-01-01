@@ -13,6 +13,7 @@ import android.os.SystemClock;
 import android.text.InputType;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -243,6 +244,8 @@ public final class SessionView extends View implements CursorController.Listener
         hud = new SessionHud(cfg, backend, clipboard, cursor, viewport, mouse, keys);
         setFocusable(true);
         setFocusableInTouchMode(true);
+        // A captured mouse or trackpad, as it moves rather than once a frame.
+        requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_TRACKBALL);
     }
 
     public Config config() {
@@ -403,6 +406,11 @@ public final class SessionView extends View implements CursorController.Listener
     @Override
     public void pointerEventRelative(int dx, int dy, int buttons) {
         backend.pointerRelative(dx, dy, buttons);
+    }
+
+    @Override
+    public void wheelEvent(int horizontal, int vertical) {
+        backend.wheel(horizontal, vertical);
     }
 
     // ---- TouchPanel.Sink ----------------------------------------------------

@@ -68,6 +68,11 @@ public final class ToolbarMouse implements MouseSink {
         }
     }
 
+    @Override
+    public void mouseWheel(float horizontal, float vertical) {
+        desktop.mouseWheel(horizontal, vertical);
+    }
+
     /**
      * Let go of the toolbar without pressing what is under the cursor. Before
      * {@link PhysicalMouse#cancel}, which releases the button as an ordinary one.

@@ -124,6 +124,12 @@ public final class Harness implements CursorController.PointerSink, TouchPanel.S
                 mouse.add(who + "up " + Button.maskName(mask));
                 next.mouseUp(mask);
             }
+
+            @Override
+            public void mouseWheel(float horizontal, float vertical) {
+                mouse.add(who + fmt("wheel %.2f,%.2f", horizontal, vertical));
+                next.mouseWheel(horizontal, vertical);
+            }
         };
     }
 
@@ -137,6 +143,11 @@ public final class Harness implements CursorController.PointerSink, TouchPanel.S
     @Override
     public void pointerEventRelative(int dx, int dy, int buttons) {
         pointer.add(fmt("rel %d,%d %s", dx, dy, Button.maskName(buttons)));
+    }
+
+    @Override
+    public void wheelEvent(int horizontal, int vertical) {
+        pointer.add(fmt("wheel %d,%d", horizontal, vertical));
     }
 
     @Override

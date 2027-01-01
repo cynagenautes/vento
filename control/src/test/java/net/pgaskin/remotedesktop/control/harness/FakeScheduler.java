@@ -22,19 +22,17 @@ public final class FakeScheduler implements Scheduler {
     private static final class Task {
         final Runnable r;
         final long at;
-        final boolean frame;
         final long seq;
 
-        Task(Runnable r, long at, boolean frame, long seq) {
+        Task(Runnable r, long at, long seq) {
             this.r = r;
             this.at = at;
-            this.frame = frame;
             this.seq = seq;
         }
     }
 
-    /** Display frame period; frame callbacks land on the next multiple of it. */
-    public long frameMs = 16;
+    /** A display frame, for a test that goes from one to the next. */
+    public final long frameMs = 16;
 
     private final List<Task> tasks = new ArrayList<>();
     private long now;
@@ -82,27 +80,11 @@ public final class FakeScheduler implements Scheduler {
 
     @Override
     public void postDelayed(Runnable r, long delayMs) {
-        tasks.add(new Task(r, now + delayMs, false, seq++));
+        tasks.add(new Task(r, now + delayMs, seq++));
     }
 
     @Override
     public void removeCallbacks(Runnable r) {
-        tasks.removeIf(t -> !t.frame && t.r == r);
-    }
-
-    @Override
-    public void postFrame(Runnable r) {
-        for (Task t : tasks) {
-            if (t.frame && t.r == r) {
-                return; // one post per instance, as Scheduler says
-            }
-        }
-        final long at = (now / frameMs + 1) * frameMs;
-        tasks.add(new Task(r, at, true, seq++));
-    }
-
-    @Override
-    public void removeFrame(Runnable r) {
-        tasks.removeIf(t -> t.frame && t.r == r);
+        tasks.removeIf(t -> t.r == r);
     }
 }

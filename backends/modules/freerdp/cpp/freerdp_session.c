@@ -102,6 +102,7 @@ enum {
     CMD_TOUCH_MOVE,
     CMD_TOUCH_UP,
     CMD_TOUCH_CANCEL,
+    CMD_WHEEL, /* a across, b up, in 120ths of a notch */
 };
 
 typedef struct {
@@ -255,6 +256,7 @@ struct Session {
     int shiftHeld; /* by the user, not synthesised by this end */
 
     UINT16 buttons; /* the last RFB button mask, since RDP sends button changes */
+    UINT16 pointerX, pointerY; /* where the last one was sent, for the wheel */
 
     char *host;
     int port;
@@ -428,6 +430,17 @@ static void post(Session *s, const Cmd *c) {
         const int last = (s->head + CMD_RING - 1) % CMD_RING;
         if (s->ring[last].type == c->type && s->ring[last].c == c->c) {
             s->ring[last] = *c;
+            pthread_mutex_unlock(&s->lock);
+            SetEvent(s->wake);
+            return;
+        }
+    }
+    /* A turn of the wheel is a distance, so two queued together are one. */
+    if (c->type == CMD_WHEEL && s->head != s->tail) {
+        Cmd *const last = &s->ring[(s->head + CMD_RING - 1) % CMD_RING];
+        if (last->type == CMD_WHEEL) {
+            last->a += c->a;
+            last->b += c->b;
             pthread_mutex_unlock(&s->lock);
             SetEvent(s->wake);
             return;
@@ -1642,6 +1655,8 @@ static void doPointer(Session *s, int x, int y, UINT16 mask) {
     rdpInput *input = s->instance->context->input;
     const UINT16 previous = s->buttons;
     s->buttons = mask;
+    s->pointerX = (UINT16) x;
+    s->pointerY = (UINT16) y;
 
     /* The move is sent first, so a click lands at the new position. */
     freerdp_input_send_mouse_event(input, PTR_FLAGS_MOVE, (UINT16) x, (UINT16) y);
@@ -1689,6 +1704,27 @@ static void doPointer(Session *s, int x, int y, UINT16 mask) {
             freerdp_input_send_mouse_event(input, WHEEL[i].flags, (UINT16) x, (UINT16) y);
         }
     }
+}
+
+/* A turn of the wheel in 120ths of a click, in events of a click at most: one
+   holds nine bits, sign included. */
+static void sendWheel(Session *s, UINT16 axis, int units) {
+    while (units != 0) {
+        const int part = units > 120 ? 120 : units < -120 ? -120 : units;
+        units -= part;
+        /* PTR_FLAGS_WHEEL_NEGATIVE is the ninth bit. */
+        freerdp_input_send_mouse_event(s->instance->context->input,
+                                       (UINT16) (axis | (part & WheelRotationMask)),
+                                       s->pointerX, s->pointerY);
+    }
+}
+
+static void doWheel(Session *s, int horizontal, int vertical) {
+    if (s->viewOnly || !s->connected) {
+        return;
+    }
+    sendWheel(s, PTR_FLAGS_WHEEL, vertical);
+    sendWheel(s, PTR_FLAGS_HWHEEL, horizontal);
 }
 
 static void doClipboard(Session *s, WCHAR *text, size_t len) {
@@ -1846,6 +1882,7 @@ static void drainCommands(Session *s) {
 
         switch (c.type) {
             case CMD_POINTER: doPointer(s, c.a, c.b, (UINT16) c.c); break;
+            case CMD_WHEEL: doWheel(s, c.a, c.b); break;
             case CMD_KEY_DOWN: doKeyDown(s, (UINT32) c.a, c.c); break;
             case CMD_KEY_UP: doKeyUp(s, c.c); break;
             case CMD_RELEASE_KEYS: doReleaseAll(s); break;
@@ -2693,6 +2730,11 @@ static bool op_can_resize(vento_session *base) {
     return sessionOfBase(base)->canResize != 0;
 }
 
+static void op_wheel(vento_session *base, int horizontal, int vertical) {
+    Cmd c = {CMD_WHEEL, horizontal, vertical, 0, NULL, 0};
+    post(sessionOfBase(base), &c);
+}
+
 static bool op_can_touch(vento_session *base) {
     Session *s = sessionOfBase(base);
     return s->canTouch && !s->viewOnly;
@@ -2981,4 +3023,5 @@ static const vento_session_ops OPS = {
         .decoder_status = op_decoder_status,
         .can_touch = op_can_touch,
         .touch = op_touch,
+        .wheel = op_wheel,
 };

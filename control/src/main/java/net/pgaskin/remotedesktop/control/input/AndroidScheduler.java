@@ -5,17 +5,11 @@ package net.pgaskin.remotedesktop.control.input;
 
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Choreographer;
 
-import java.util.HashMap;
-import java.util.Map;
-
-/** The real {@link Scheduler}: main-thread {@link Handler} + {@link Choreographer}. */
+/** The real {@link Scheduler}: the main thread's {@link Handler}. */
 public final class AndroidScheduler implements Scheduler {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Choreographer choreographer = Choreographer.getInstance();
-    private final Map<Runnable, Choreographer.FrameCallback> frames = new HashMap<>();
 
     @Override
     public void postDelayed(Runnable r, long delayMs) {
@@ -25,29 +19,5 @@ public final class AndroidScheduler implements Scheduler {
     @Override
     public void removeCallbacks(Runnable r) {
         handler.removeCallbacks(r);
-    }
-
-    @Override
-    public void postFrame(Runnable r) {
-        Choreographer.FrameCallback cb = frames.get(r);
-        if (cb != null) {
-            // Already queued for the next frame; posting the same callback
-            // again would run it twice.
-            return;
-        }
-        cb = frameTimeNanos -> {
-            frames.remove(r);
-            r.run();
-        };
-        frames.put(r, cb);
-        choreographer.postFrameCallback(cb);
-    }
-
-    @Override
-    public void removeFrame(Runnable r) {
-        final Choreographer.FrameCallback cb = frames.remove(r);
-        if (cb != null) {
-            choreographer.removeFrameCallback(cb);
-        }
     }
 }
