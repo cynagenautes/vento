@@ -57,7 +57,7 @@ use jni::signature::{Primitive, ReturnType};
 use jni::strings::JNIStr;
 use jni::sys::{jboolean, jint, jlong, jvalue};
 use jni::{Env, JavaVM, NativeMethod, jni_sig, jni_str, native_method};
-use api::backend::{Backend, Credentials, Field};
+use api::backend::{Backend, Credentials, Field, TouchPhase};
 use api::events::{Event, Identity, Mailbox};
 use api::kind::{Connect, Dirs, Kind, Platform};
 use api::options::Options;
@@ -248,6 +248,10 @@ pub const METHODS: &[NativeMethod] = &[
     },
     native_method! {
         fn pointer_relative(handle: jlong, dx: jint, dy: jint, button_mask: jint),
+        error_policy = LogErrorAndDefault,
+    },
+    native_method! {
+        fn touch(handle: jlong, id: jint, phase: jint, x: jint, y: jint),
         error_policy = LogErrorAndDefault,
     },
     native_method! {
@@ -500,6 +504,23 @@ fn pointer_relative<'local>(
     Ok(())
 }
 
+fn touch<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    id: jint,
+    phase: jint,
+    x: jint,
+    y: jint,
+) -> Result<(), Error> {
+    if let Some(backend) = unsafe { backend(handle) }
+        && let Some(phase) = TouchPhase::from_ordinal(phase)
+    {
+        backend.touch(id, phase, x, y);
+    }
+    Ok(())
+}
+
 fn key_down<'local>(
     _env: &mut Env<'local>,
     _this: JObject<'local>,
@@ -614,7 +635,8 @@ fn request_display<'local>(_env: &mut Env<'local>, _this: JObject<'local>, handl
 }
 
 /// `api::backend::Facts` as ints, in one crossing: width, height, the
-/// current display, flags (1 can resize, 2 view only, 4 pointer relative),
+/// current display, flags (1 can resize, 2 view only, 4 pointer relative,
+/// 8 can touch),
 /// how many monitors, then four ints per monitor and four per display:
 /// x, y, width, height, `Monitor.fromFlat`'s format.
 fn facts<'local>(env: &mut Env<'local>, _this: JObject<'local>, handle: jlong) -> Result<JIntArray<'local>, Error> {
@@ -622,7 +644,10 @@ fn facts<'local>(env: &mut Env<'local>, _this: JObject<'local>, handle: jlong) -
         return Ok(JIntArray::null());
     };
     let f = backend.facts();
-    let flags = f.can_resize as jint | (f.view_only as jint) << 1 | (f.pointer_relative as jint) << 2;
+    let flags = f.can_resize as jint
+        | (f.view_only as jint) << 1
+        | (f.pointer_relative as jint) << 2
+        | (f.can_touch as jint) << 3;
     let mut flat = vec![
         f.width as jint,
         f.height as jint,

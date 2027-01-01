@@ -143,6 +143,9 @@ public final class NativeBackend implements Backend {
 
         void pointerRelative(long handle, int dx, int dy, int buttonMask);
 
+        /** {@code phase} is a {@link Touch}'s ordinal. */
+        void touch(long handle, int id, int phase, int x, int y);
+
         void keyDown(long handle, int keysym, long keyId);
 
         void keyUp(long handle, long keyId);
@@ -171,7 +174,7 @@ public final class NativeBackend implements Backend {
 
         /**
          * {@link Facts} in one crossing: width, height, display, flags (1 can
-         * resize, 2 view only, 4 pointer relative), the monitor count, then
+         * resize, 2 view only, 4 pointer relative, 8 can touch), the monitor count, then
          * four ints per monitor and four per display. Null once gone.
          */
         int[] facts(long handle);
@@ -403,14 +406,14 @@ public final class NativeBackend implements Backend {
         final int[] f = h != 0 && !dead ? natives.facts(h) : null;
         if (f == null || f.length < 5) {
             return new Facts(desktopWidth, desktopHeight, List.of(), List.of(), -1, false,
-                    viewOnly(), false);
+                    viewOnly(), false, false);
         }
         final int monitors = Math.max(0, Math.min(f[4], (f.length - 5) / 4));
         final int split = 5 + monitors * 4;
         return new Facts(f[0], f[1],
                 Monitor.fromFlat(java.util.Arrays.copyOfRange(f, 5, split)),
                 Monitor.fromFlat(java.util.Arrays.copyOfRange(f, split, f.length)),
-                f[2], (f[3] & 1) != 0, (f[3] & 2) != 0, (f[3] & 4) != 0);
+                f[2], (f[3] & 1) != 0, (f[3] & 2) != 0, (f[3] & 4) != 0, (f[3] & 8) != 0);
     }
 
     @Override
@@ -546,6 +549,14 @@ public final class NativeBackend implements Backend {
         final long h = handle;
         if (h != 0) {
             natives.pointerRelative(h, dx, dy, buttonMask);
+        }
+    }
+
+    @Override
+    public void touch(int id, Touch phase, int x, int y) {
+        final long h = handle;
+        if (h != 0 && !dead) {
+            natives.touch(h, id, phase.ordinal(), x, y);
         }
     }
 

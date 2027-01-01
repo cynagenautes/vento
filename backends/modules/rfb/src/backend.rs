@@ -197,6 +197,7 @@ impl Backend for Rfb {
             can_layout: connected && client.can_layout(),
             view_only: self.options.lock().unwrap().bool("ViewOnly"),
             pointer_relative: client.pointer_is_relative(),
+            can_touch: false,
         }
     }
 

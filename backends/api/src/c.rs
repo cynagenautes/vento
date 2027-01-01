@@ -19,7 +19,7 @@
 //! Nothing here references a backend's own symbols, so linking this needs
 //! none of their libraries; each backend crate loads its own ([`library`]).
 
-use crate::backend::{Backend, ConnectionFact, Credentials, Facts, Monitor, Picture, Traffic};
+use crate::backend::{Backend, ConnectionFact, Credentials, Facts, Monitor, Picture, TouchPhase, Traffic};
 use crate::events::{Encryption, Identity, Mailbox, Severity};
 use crate::kind::Connect;
 use crate::options::Options;
@@ -393,6 +393,20 @@ impl CSession {
         self.call(false, || unsafe { ((*self.ops()).can_resize.unwrap())(self.session) })
     }
 
+    fn can_touch(&self) -> bool {
+        self.call(false, || {
+            optional!(self.ops(), can_touch).is_some_and(|can_touch| unsafe { can_touch(self.session) })
+        })
+    }
+
+    fn touch(&self, id: i32, phase: i32, x: i32, y: i32) {
+        self.call((), || {
+            if let Some(touch) = optional!(self.ops(), touch) {
+                unsafe { touch(self.session, id, phase, x, y) }
+            }
+        })
+    }
+
     fn monitors(&self) -> Vec<i32> {
         let Some(_entered) = self.enter() else {
             return Vec::new();
@@ -699,6 +713,16 @@ impl Backend for CBackend {
         self.session.pointer(x, y, button_mask & 0x1ff);
     }
 
+    fn touch(&self, id: i32, phase: TouchPhase, x: i32, y: i32) {
+        let phase = match phase {
+            TouchPhase::Down => ffi::VENTO_TOUCH_DOWN,
+            TouchPhase::Move => ffi::VENTO_TOUCH_MOVE,
+            TouchPhase::Up => ffi::VENTO_TOUCH_UP,
+            TouchPhase::Cancel => ffi::VENTO_TOUCH_CANCEL,
+        };
+        self.session.touch(id, phase as i32, x, y);
+    }
+
     fn key_down(&self, keysym: u32, key_id: i64) {
         self.session.key_down(keysym, key_id);
     }
@@ -773,6 +797,7 @@ impl Backend for CBackend {
             display: -1,
             view_only: self.options.lock().unwrap().bool("ViewOnly"),
             pointer_relative: false,
+            can_touch: connected && self.session.can_touch(),
         }
     }
 

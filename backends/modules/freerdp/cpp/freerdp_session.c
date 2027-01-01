@@ -60,6 +60,8 @@
 #include <freerdp/client/cmdline.h>
 #include <freerdp/crypto/certificate.h>
 #include <freerdp/client/disp.h>
+#include <freerdp/client/rdpei.h>
+#include <freerdp/channels/rdpei.h>
 #include <freerdp/channels/rdpgfx.h>
 #include <freerdp/channels/rdpsnd.h>
 #include <freerdp/gdi/gdi.h>
@@ -96,6 +98,10 @@ enum {
     CMD_FOCUS,
     CMD_RESIZE,
     CMD_LAYOUT,
+    CMD_TOUCH_DOWN, /* a finger: a, b the point, c the finger */
+    CMD_TOUCH_MOVE,
+    CMD_TOUCH_UP,
+    CMD_TOUCH_CANCEL,
 };
 
 typedef struct {
@@ -142,6 +148,12 @@ struct Session {
     int sawPointerPosition; /* protocol thread only: only the first is logged */
     _Atomic int viewOnly;
     _Atomic int canResize;
+    /* The far end's touch panel (MS-RDPEI): the channel's interface while the
+       server has it open, and the fingers it was last told are down, a bit
+       each. Protocol thread only, but for the flag. */
+    RdpeiClientContext *rdpei;
+    _Atomic int canTouch;
+    UINT32 touching;
     /* The server's display-control limits: monitors in a layout (at most
        VENTO_MAX_MONITORS, 0 until the server sends them) and total pixels. */
     _Atomic UINT32 dispMonitors;
@@ -364,13 +376,15 @@ static void splitAddress(char *address, int *port, char *why, size_t whyLen) {
    tell from slow input. That is a key press (its release then finds nothing
    held and sends nothing), or a command restated by a later one of its type:
    a pointer (its mask holds all the buttons), the focus, a size, a layout, a
-   clipboard. A release is never chosen, since losing one leaves the key held
+   clipboard, a finger's movement. A release, or a finger going down or up, is
+   never chosen, since losing one leaves the key held
    at the far end until it is pressed again. If nothing in the ring can go,
    the new command is dropped instead, unless it is a release, in which case
    the oldest command is dropped. Returns whether `c` has room; under
    `lock`. */
 static bool releases(int type) {
-    return type == CMD_KEY_UP || type == CMD_RELEASE_KEYS;
+    return type == CMD_KEY_UP || type == CMD_RELEASE_KEYS || type == CMD_TOUCH_DOWN
+            || type == CMD_TOUCH_UP || type == CMD_TOUCH_CANCEL;
 }
 
 static bool makeRoom(Session *s, const Cmd *c) {
@@ -406,13 +420,13 @@ static void post(Session *s, const Cmd *c) {
         return;
     }
     /* Motion is merged into the newest queued command when that is a pointer
-       command with the same buttons: the protocol thread can be inside a
+       command with the same buttons (or the same finger's movement): the protocol thread can be inside a
        decode, and by the time it drains the queue, every position but the
        last is out of date. A button change is a separate event and is never
        merged. */
-    if (c->type == CMD_POINTER && s->head != s->tail) {
+    if ((c->type == CMD_POINTER || c->type == CMD_TOUCH_MOVE) && s->head != s->tail) {
         const int last = (s->head + CMD_RING - 1) % CMD_RING;
-        if (s->ring[last].type == CMD_POINTER && s->ring[last].c == c->c) {
+        if (s->ring[last].type == c->type && s->ring[last].c == c->c) {
             s->ring[last] = *c;
             pthread_mutex_unlock(&s->lock);
             SetEvent(s->wake);
@@ -1191,6 +1205,12 @@ static void onChannelConnected(void *context, const ChannelConnectedEventArgs *e
         s->disp = (DispClientContext *) e->pInterface;
         s->disp->custom = s;
         s->disp->DisplayControlCaps = onDisplayControlCaps;
+    } else if (strcmp(e->name, RDPEI_DVC_CHANNEL_NAME) == 0) {
+        /* The server opens it, so it takes touches. */
+        s->rdpei = (RdpeiClientContext *) e->pInterface;
+        s->touching = 0;
+        s->canTouch = 1;
+        LOGI("touch: the server has a touch panel");
     }
 }
 
@@ -1210,6 +1230,10 @@ static void onChannelDisconnected(void *context, const ChannelDisconnectedEventA
         s->disp = NULL;
         s->canResize = 0;
         atomic_store(&s->dispMonitors, 0);
+    } else if (strcmp(e->name, RDPEI_DVC_CHANNEL_NAME) == 0) {
+        s->rdpei = NULL;
+        s->touching = 0;
+        s->canTouch = 0;
     }
 }
 
@@ -1756,6 +1780,53 @@ static void doLayout(Session *s) {
     sendLayout(s, rects, n);
 }
 
+/* One finger on the far end's touch panel. The library numbers the contacts
+   itself and only needs the fingers told apart. A finger is only moved or
+   lifted if its going down was sent, and a session made view-only in the
+   middle of a gesture takes it back. */
+static void doTouch(Session *s, int type, int x, int y, INT64 finger) {
+    if (!s->rdpei || finger < 0 || finger >= 32) {
+        return;
+    }
+    const UINT32 bit = 1u << finger;
+    const bool down = (s->touching & bit) != 0;
+    if (s->viewOnly || !s->connected) {
+        if (!down) {
+            return;
+        }
+        type = CMD_TOUCH_CANCEL;
+    }
+    if (type == CMD_TOUCH_DOWN ? down : !down) {
+        return;
+    }
+    /* No point of the desktop is negative, and the protocol's coordinates are
+       relative to its top left. */
+    x = x < 0 ? 0 : x;
+    y = y < 0 ? 0 : y;
+    INT32 contact = 0;
+    UINT rc = CHANNEL_RC_OK;
+    switch (type) {
+        case CMD_TOUCH_DOWN:
+            rc = s->rdpei->TouchBegin(s->rdpei, (INT32) finger, x, y, &contact);
+            s->touching |= bit;
+            break;
+        case CMD_TOUCH_MOVE:
+            rc = s->rdpei->TouchUpdate(s->rdpei, (INT32) finger, x, y, &contact);
+            break;
+        case CMD_TOUCH_UP:
+            rc = s->rdpei->TouchEnd(s->rdpei, (INT32) finger, x, y, &contact);
+            s->touching &= ~bit;
+            break;
+        default:
+            rc = s->rdpei->TouchCancel(s->rdpei, (INT32) finger, x, y, &contact);
+            s->touching &= ~bit;
+            break;
+    }
+    if (rc != CHANNEL_RC_OK) {
+        LOGW("touch: the channel refused a contact (%u)", (unsigned) rc);
+    }
+}
+
 static void drainCommands(Session *s) {
     for (;;) {
         Cmd c;
@@ -1782,6 +1853,10 @@ static void drainCommands(Session *s) {
             case CMD_FOCUS: doFocus(s, c.a); break;
             case CMD_RESIZE: doResize(s, c.a, c.b); break;
             case CMD_LAYOUT: doLayout(s); break;
+            case CMD_TOUCH_DOWN:
+            case CMD_TOUCH_MOVE:
+            case CMD_TOUCH_UP:
+            case CMD_TOUCH_CANCEL: doTouch(s, c.type, c.a, c.b, c.c); break;
             default: break;
         }
         free(c.text);
@@ -2170,6 +2245,10 @@ static void applySettings(Session *s, rdpSettings *settings) {
        session half a second after it starts. It also provides the only line
        speed measurement this protocol has. */
     freerdp_settings_set_bool(settings, FreeRDP_NetworkAutoDetect, TRUE);
+
+    /* A touch panel for the far end, where it takes one: the library loads the
+       channel, and the server opens it or does not. */
+    freerdp_settings_set_bool(settings, FreeRDP_MultiTouchInput, TRUE);
 
     /* The monitor layout, which a scale other than 100 needs as much as a
        second screen does. Two library conditions gate the block carrying each
@@ -2614,6 +2693,25 @@ static bool op_can_resize(vento_session *base) {
     return sessionOfBase(base)->canResize != 0;
 }
 
+static bool op_can_touch(vento_session *base) {
+    Session *s = sessionOfBase(base);
+    return s->canTouch && !s->viewOnly;
+}
+
+static void op_touch(vento_session *base, int id, int phase, int x, int y) {
+    static const int TYPES[] = {
+            [VENTO_TOUCH_DOWN] = CMD_TOUCH_DOWN,
+            [VENTO_TOUCH_MOVE] = CMD_TOUCH_MOVE,
+            [VENTO_TOUCH_UP] = CMD_TOUCH_UP,
+            [VENTO_TOUCH_CANCEL] = CMD_TOUCH_CANCEL,
+    };
+    if (phase < 0 || phase > VENTO_TOUCH_CANCEL) {
+        return;
+    }
+    Cmd c = {TYPES[phase], x, y, id, NULL, 0};
+    post(sessionOfBase(base), &c);
+}
+
 static void op_request_desktop_size(vento_session *base, int width, int height) {
     Cmd c = {CMD_RESIZE, width, height, 0, NULL, 0};
     post(sessionOfBase(base), &c);
@@ -2881,4 +2979,6 @@ static const vento_session_ops OPS = {
         .destroy = op_destroy,
         .request_layout = op_request_layout,
         .decoder_status = op_decoder_status,
+        .can_touch = op_can_touch,
+        .touch = op_touch,
 };

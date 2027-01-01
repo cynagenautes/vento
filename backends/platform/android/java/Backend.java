@@ -318,10 +318,12 @@ public interface Backend {
      *                  {@link Listener#pointerMode} while a screen is attached,
      *                  and here for a screen that attaches to a session that is
      *                  already running
+     * @param canTouch  whether the far end takes touches as touches now
+     *                  ({@link #touch}), rather than only a pointer's clicks
      */
     record Facts(int desktopWidth, int desktopHeight, List<Monitor> monitors,
                  List<Monitor> displays, int display, boolean canResize,
-                 boolean viewOnly, boolean pointerRelative) {
+                 boolean viewOnly, boolean pointerRelative, boolean canTouch) {
 
         public Facts {
             monitors = List.copyOf(monitors);
@@ -330,7 +332,7 @@ public interface Backend {
 
         /** Nothing connected: the answer for a session that is over. */
         public static final Facts NONE =
-                new Facts(0, 0, List.of(), List.of(), -1, false, false, false);
+                new Facts(0, 0, List.of(), List.of(), -1, false, false, false, false);
     }
 
     /** @see Facts */
@@ -376,6 +378,26 @@ public interface Backend {
      * override it is absolute.
      */
     default void pointerRelative(int dx, int dy, int buttonMask) {
+    }
+
+    /** What a finger on a touch panel did; numbered as in {@code vento/backend.h}. */
+    enum Touch {
+        DOWN, MOVE, UP,
+        /** It did not mean it: a palm, or a session that is being left. */
+        CANCEL
+    }
+
+    /**
+     * One finger did {@code phase} at a point of the desktop, for a far end
+     * that has a touch panel of its own to put it on, which works out for
+     * itself what is a tap, a scroll or a pinch.
+     *
+     * <p>Only meaningful while {@link Facts#canTouch}; a backend whose protocol
+     * has no touch input ignores it.
+     *
+     * @param id tells the fingers that are down at once apart
+     */
+    default void touch(int id, Touch phase, int x, int y) {
     }
 
     /**

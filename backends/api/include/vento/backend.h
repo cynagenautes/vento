@@ -260,6 +260,15 @@ static inline bool vento_strings_set(vento_strings *out, const char *const *valu
 
 typedef struct vento_session vento_session;
 
+/* What a finger on a touch panel did (`touch`). */
+enum {
+    VENTO_TOUCH_DOWN = 0,
+    VENTO_TOUCH_MOVE = 1,
+    VENTO_TOUCH_UP = 2,
+    /* It did not mean it: a palm, or a session that is being left. */
+    VENTO_TOUCH_CANCEL = 3,
+};
+
 /* The calls a session takes. Each backend fills one of these in statically
    and points every session it creates at it. Callers use the inline
    wrappers below rather than the table directly.
@@ -352,6 +361,13 @@ typedef struct vento_session_ops {
        with its NUL, truncated to fit. False, with nothing written, before
        the first picture and for a picture that is not video. */
     bool (*decoder_status)(vento_session *s, char *out, size_t len);
+    /* Whether the far end takes touches as touches now, rather than as a
+       pointer's clicks. NULL when the protocol has no touch input. */
+    bool (*can_touch)(vento_session *s);
+    /* One finger did `phase` (VENTO_TOUCH_*) at `x, y` of the desktop. `id`
+       tells the fingers that are down at once apart, and is free again after
+       an up or a cancel. Dropped unless `can_touch`. */
+    void (*touch)(vento_session *s, int id, int phase, int x, int y);
 } vento_session_ops;
 
 /* Whether `s`'s table has a non-NULL `member`: the table's `size` covers

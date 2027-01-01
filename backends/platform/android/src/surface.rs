@@ -98,6 +98,11 @@ pub const NATIVES: &[Native] = &[
         params: &["handle", "dx", "dy", "buttonMask"],
     },
     Native {
+        name: "touch",
+        descriptor: "(JIIII)V",
+        params: &["handle", "id", "phase", "x", "y"],
+    },
+    Native {
         name: "keyDown",
         descriptor: "(JIJ)V",
         params: &["handle", "keysym", "keyId"],

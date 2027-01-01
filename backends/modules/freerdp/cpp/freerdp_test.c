@@ -476,6 +476,90 @@ static void testDisplayControl(void) {
     freeTestSession(s);
 }
 
+/* ---- the touch panel ----------------------------------------------------- */
+
+static int begins, updates, ends, cancels;
+static INT32 touchId, touchX, touchY;
+
+static UINT countTouch(int *count, INT32 id, INT32 x, INT32 y) {
+    (*count)++;
+    touchId = id;
+    touchX = x;
+    touchY = y;
+    return CHANNEL_RC_OK;
+}
+
+static UINT fakeTouchBegin(RdpeiClientContext *c, INT32 id, INT32 x, INT32 y, INT32 *contact) {
+    (void) c, (void) contact;
+    return countTouch(&begins, id, x, y);
+}
+
+static UINT fakeTouchUpdate(RdpeiClientContext *c, INT32 id, INT32 x, INT32 y, INT32 *contact) {
+    (void) c, (void) contact;
+    return countTouch(&updates, id, x, y);
+}
+
+static UINT fakeTouchEnd(RdpeiClientContext *c, INT32 id, INT32 x, INT32 y, INT32 *contact) {
+    (void) c, (void) contact;
+    return countTouch(&ends, id, x, y);
+}
+
+static UINT fakeTouchCancel(RdpeiClientContext *c, INT32 id, INT32 x, INT32 y, INT32 *contact) {
+    (void) c, (void) contact;
+    return countTouch(&cancels, id, x, y);
+}
+
+static void testTouch(void) {
+    Session *s = testSession();
+    RdpeiClientContext panel = {0};
+    panel.TouchBegin = fakeTouchBegin;
+    panel.TouchUpdate = fakeTouchUpdate;
+    panel.TouchEnd = fakeTouchEnd;
+    panel.TouchCancel = fakeTouchCancel;
+
+    /* No channel: nothing to send to. */
+    CHECK(!op_can_touch(&s->base));
+    op_touch(&s->base, 0, VENTO_TOUCH_DOWN, 10, 20);
+    drainCommands(s);
+    CHECK(begins == 0);
+
+    /* Two fingers, told apart; a finger's movements are merged while queued,
+       and the two's are not mixed up. */
+    s->rdpei = &panel;
+    s->canTouch = 1;
+    CHECK(op_can_touch(&s->base));
+    op_touch(&s->base, 0, VENTO_TOUCH_DOWN, 10, 20);
+    op_touch(&s->base, 1, VENTO_TOUCH_DOWN, 30, 40);
+    op_touch(&s->base, 0, VENTO_TOUCH_MOVE, 11, 21);
+    op_touch(&s->base, 0, VENTO_TOUCH_MOVE, 12, 22);
+    op_touch(&s->base, 1, VENTO_TOUCH_MOVE, 31, 41);
+    CHECK(queued(s) == 4);
+    drainCommands(s);
+    CHECK(begins == 2 && updates == 2 && touchId == 1 && touchX == 31 && touchY == 41);
+    op_touch(&s->base, 0, VENTO_TOUCH_UP, 12, -5);
+    drainCommands(s);
+    CHECK(ends == 1 && touchId == 0 && touchX == 12 && touchY == 0);
+
+    /* One that is not down is neither moved nor lifted, and a phase or a
+       finger out of range is nothing. */
+    op_touch(&s->base, 0, VENTO_TOUCH_MOVE, 1, 1);
+    op_touch(&s->base, 0, VENTO_TOUCH_UP, 1, 1);
+    op_touch(&s->base, 32, VENTO_TOUCH_DOWN, 1, 1);
+    op_touch(&s->base, 0, 4, 1, 1);
+    drainCommands(s);
+    CHECK(begins == 2 && updates == 2 && ends == 1);
+
+    /* View only in the middle of a gesture: the finger is taken back once. */
+    s->viewOnly = 1;
+    CHECK(!op_can_touch(&s->base));
+    op_touch(&s->base, 1, VENTO_TOUCH_MOVE, 32, 42);
+    op_touch(&s->base, 1, VENTO_TOUCH_UP, 32, 42);
+    drainCommands(s);
+    CHECK(cancels == 1 && updates == 2 && ends == 1 && s->touching == 0);
+    s->rdpei = NULL;
+    freeTestSession(s);
+}
+
 /* ---- the H.264 subsystem ------------------------------------------------ */
 
 static int opens, hardwareOpens;
@@ -642,6 +726,7 @@ int main(void) {
     testFlatten();
     testBuildLayout();
     testDisplayControl();
+    testTouch();
     testH264();
     testSoundSwitch();
     if (failures) {

@@ -122,6 +122,30 @@ pub struct Facts {
     /// [`Event::PointerMode`](crate::events::Event::PointerMode); this is for
     /// a screen that attaches to a session that is already running.
     pub pointer_relative: bool,
+    /// Whether the far end takes touches as touches now
+    /// ([`Backend::touch`]), rather than only a pointer's clicks. Can turn
+    /// true some time after connecting, and false again.
+    pub can_touch: bool,
+}
+
+/// What a finger on a touch panel did ([`Backend::touch`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TouchPhase {
+    Down,
+    Move,
+    Up,
+    /// It did not mean it: a palm, or a session that is being left.
+    Cancel,
+}
+
+impl TouchPhase {
+    /// The phase numbered as in `vento/backend.h` and `Backend.Touch` in
+    /// Java.
+    pub fn from_ordinal(ordinal: i32) -> Option<TouchPhase> {
+        [TouchPhase::Down, TouchPhase::Move, TouchPhase::Up, TouchPhase::Cancel]
+            .get(usize::try_from(ordinal).ok()?)
+            .copied()
+    }
 }
 
 impl Facts {
@@ -136,6 +160,7 @@ impl Facts {
         can_layout: false,
         view_only: false,
         pointer_relative: false,
+        can_touch: false,
     };
 }
 
@@ -327,6 +352,14 @@ pub trait Backend: Send + Sync {
     /// [`Facts::pointer_relative`]; other backends ignore it.
     fn pointer_relative(&self, dx: i32, dy: i32, button_mask: i32) {
         let _ = (dx, dy, button_mask);
+    }
+
+    /// One finger did `phase` at a point of the desktop, for a far end that
+    /// has a touch panel of its own to put it on. `id` tells the fingers that
+    /// are down at once apart. Only meaningful while [`Facts::can_touch`];
+    /// other backends ignore it.
+    fn touch(&self, id: i32, phase: TouchPhase, x: i32, y: i32) {
+        let _ = (id, phase, x, y);
     }
 
     /// `keysym` is an X11 keysym; `key_id` is a stable identity for the

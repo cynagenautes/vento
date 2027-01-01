@@ -468,7 +468,7 @@ public final class RealVncBackend implements Backend,
     @Override
     public Facts facts() {
         return new Facts(desktopWidth, desktopHeight, List.of(), List.of(), -1,
-                false, viewOnly(), false);
+                false, viewOnly(), false, false);
     }
 
     /**

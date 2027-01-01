@@ -189,6 +189,7 @@ impl Backend for IronRdp {
             display: -1,
             view_only: self.options.lock().unwrap().bool("ViewOnly"),
             pointer_relative: false,
+            can_touch: false,
         }
     }
 

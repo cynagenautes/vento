@@ -211,6 +211,7 @@ impl Backend for RustDesk {
             can_layout: false,
             view_only: self.options.lock().unwrap().bool("ViewOnly"),
             pointer_relative: false,
+            can_touch: false,
         }
     }
 
