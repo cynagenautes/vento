@@ -1237,6 +1237,7 @@ static void onChannelDisconnected(void *context, const ChannelDisconnectedEventA
         s->gfxH264 = 0;
         s->gfxRestarting = 0;
         atomic_store(&s->h264.hardware, -1);
+        atomic_store(&s->h264.planes, VENTO_H264_NO_PLANES);
     } else if (strcmp(e->name, CLIPRDR_SVC_CHANNEL_NAME) == 0) {
         s->cliprdr = NULL;
     } else if (strcmp(e->name, DISP_DVC_CHANNEL_NAME) == 0) {
@@ -2844,6 +2845,27 @@ static void op_clipboard(vento_session *base, const char *utf8) {
     post(sessionOfBase(base), &c);
 }
 
+/* What follows H.264 in the encoding: where the last picture was decoded, and
+   how it reached the library, such as " (hardware, NV12 direct)". Empty before
+   the first. */
+static void describeDecoding(VentoH264 *v, char *out, size_t len) {
+    static const char *const PLANES[] = {
+            [VENTO_H264_NO_PLANES] = "",
+            [VENTO_H264_NV12_DIRECT] = "NV12 direct",
+            [VENTO_H264_NV12_COPY] = "NV12 copy",
+            [VENTO_H264_I420_DIRECT] = "I420 direct",
+            [VENTO_H264_I420_COPY] = "I420 copy",
+    };
+    const int hardware = atomic_load(&v->hardware);
+    const char *const where = hardware < 0 ? "" : hardware ? "hardware" : "software";
+    const char *const planes = PLANES[atomic_load(&v->planes)];
+    if (!*where && !*planes) {
+        *out = '\0';
+        return;
+    }
+    snprintf(out, len, " (%s%s%s)", where, *where && *planes ? ", " : "", planes);
+}
+
 /* The facts: protocol, connection, security, encoding, line speed, server and
    viewer pixels, in the order the Rust adapter's `info` labels them. Values
    the protocol has no concept of are omitted rather than left empty, so there
@@ -2904,10 +2926,12 @@ static bool op_info(vento_session *base, vento_strings *out) {
     if (s->gfxOpen) {
         const UINT32 version = s->gfxVersion;
         if (version) {
-            const int hardware = atomic_load(&s->h264.hardware);
+            char decoding[40] = "";
+            if (s->gfxH264) {
+                describeDecoding(&s->h264, decoding, sizeof(decoding));
+            }
             snprintf(encoding, sizeof(encoding), "EGFX %u.%u%s%s", (version >> 16) & 0xFFFFu,
-                     (version >> 8) & 0xFFu, s->gfxH264 ? ", H.264" : "",
-                     !s->gfxH264 || hardware < 0 ? "" : hardware ? " (hardware)" : " (software)");
+                     (version >> 8) & 0xFFu, s->gfxH264 ? ", H.264" : "", decoding);
         } else {
             snprintf(encoding, sizeof(encoding), "EGFX");
         }

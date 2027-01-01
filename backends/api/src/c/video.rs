@@ -36,6 +36,9 @@ struct Open {
     width: usize,
     changes: Changes,
     copy: planes::Copy,
+    /// How the last picture's planes were handed over, and its size: logged
+    /// when it changes.
+    handed: Option<(&'static str, usize, usize)>,
 }
 
 /// `decoders` as the table a backend's config carries. The table's `user` is
@@ -105,6 +108,7 @@ unsafe extern "C" fn open(
             width,
             changes: Changes::new(),
             copy: planes::Copy::new(),
+            handed: None,
         })) as *mut ffi::vento_video_decoder,
         None => std::ptr::null_mut(),
     }
@@ -196,7 +200,25 @@ unsafe extern "C" fn decode_planes(
     let Some(planes) = planes::lent(&frame, open.width).or_else(|| open.copy.copy(&frame)) else {
         return false;
     };
+    let handed = (planes.describe(), planes.width, planes.height);
+    if open.handed != Some(handed) {
+        open.handed = Some(handed);
+        let (how, width, height) = handed;
+        // With what decides it: where each plane is, and how much there is.
+        let at = |i: usize| {
+            let p = &frame.planes[i];
+            format!("{}+{}x{} of {}", p.offset, p.row_inc, p.col_inc, frame.bytes[i].len())
+        };
+        log::info!(
+            "video planes: {how}, {width}x{height} for a width of {}; Y at {}, U at {}, V at {}",
+            open.width,
+            at(0),
+            at(1),
+            at(2)
+        );
+    }
     let out = unsafe { &mut *out };
+    out.copied = planes.copied;
     out.data = planes.data;
     // A row of a picture whose sides are ints, plus a margin, fits.
     out.stride = planes.stride.map(|stride| stride as i32);
@@ -384,11 +406,12 @@ mod tests {
             assert!(t.decode_planes.unwrap()(d, [10u8].as_ptr(), 1, &mut p));
             assert_eq!((p.width, p.height), (3, 3));
             assert_eq!(p.stride, [4, 4, 0]);
-            assert!(p.data[2].is_null());
+            assert!(p.data[2].is_null() && !p.copied);
             assert_eq!([row(&p, 0, 0, 3), row(&p, 0, 2, 3)], [[10, 11, 12], [18, 19, 20]]);
             assert_eq!([row(&p, 1, 0, 4), row(&p, 1, 1, 4)], [[100, 200, 101, 201], [102, 202, 103, 203]]);
             // V before U, copied into three planes.
             assert!(t.decode_planes.unwrap()(d, [10u8, 0].as_ptr(), 2, &mut p));
+            assert!(!p.data[2].is_null() && p.copied);
             assert_eq!((p.width, p.height), (3, 3));
             assert_eq!(row(&p, 0, 1, 3), [14, 15, 16]);
             assert_eq!([row(&p, 1, 0, 2), row(&p, 2, 1, 2)], [[200, 201], [102, 103]]);

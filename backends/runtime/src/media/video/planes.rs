@@ -28,12 +28,26 @@ const ALIGN: usize = 32;
 /// Where a picture's planes are: each one's first sample and the bytes from
 /// one row to the next, and the picture's size in samples of Y. NV12 has no
 /// third plane: its `data` is null, and the second holds both U and V.
+/// `copied` is whether they are a [`Copy`]'s rather than the decoder's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Planes {
     pub data: [*const u8; 3],
     pub stride: [usize; 3],
     pub width: usize,
     pub height: usize,
+    pub copied: bool,
+}
+
+impl Planes {
+    /// How the picture was handed over, for a log: "NV12 direct".
+    pub fn describe(&self) -> &'static str {
+        match (self.data[2].is_null(), self.copied) {
+            (true, false) => "NV12 direct",
+            (true, true) => "NV12 copy",
+            (false, false) => "I420 direct",
+            (false, true) => "I420 copy",
+        }
+    }
 }
 
 /// Whether the picture is 4:2:0, with its planes where it says.
@@ -76,6 +90,7 @@ pub fn lent(frame: &Frame<'_>, width: usize) -> Option<Planes> {
         stride: [0; 3],
         width: frame.width,
         height: frame.height,
+        copied: false,
     };
     for i in 0..count {
         let plane = &frame.planes[i];
@@ -140,6 +155,7 @@ impl Copy {
             stride: [0; 3],
             width: frame.width,
             height: frame.height,
+            copied: true,
         };
         for (i, plane) in self.planes.iter_mut().enumerate().take(if nv12 { 2 } else { 3 }) {
             let from = &frame.planes[i];
@@ -202,6 +218,7 @@ mod tests {
         let bytes = bytes();
         let mut copy = Copy::new();
         let planes = copy.copy(&pairs(&bytes, 12, 13)).unwrap();
+        assert_eq!(planes.describe(), "NV12 copy");
         assert_eq!((planes.width, planes.height), (3, 3));
         for i in 0..2 {
             assert!((planes.data[i] as usize).is_multiple_of(64));
@@ -221,6 +238,7 @@ mod tests {
         assert_eq!(lent(&frame, 3), None);
         let mut copy = Copy::new();
         let planes = copy.copy(&frame).unwrap();
+        assert_eq!(planes.describe(), "I420 copy");
         assert_eq!(row(&planes, 1, 1, 2), [202, 203]);
         assert_eq!(row(&planes, 2, 0, 2), [100, 101]);
     }
@@ -245,6 +263,7 @@ mod tests {
         assert_eq!(row(&planes, 2, 0, 2), [60, 61]);
 
         let planes = lent(&frame, 4).unwrap();
+        assert_eq!(planes.describe(), "I420 direct");
         assert_eq!(planes.data, [y.as_ptr(), u.as_ptr(), v.as_ptr()]);
         assert_eq!(planes.stride, [4, 2, 2]);
     }
@@ -253,6 +272,7 @@ mod tests {
     fn nv12_is_lent_where_it_is() {
         let bytes = bytes();
         let planes = lent(&pairs(&bytes, 12, 13), 3).unwrap();
+        assert_eq!(planes.describe(), "NV12 direct");
         assert_eq!(planes.data, [bytes.as_ptr(), bytes[12..].as_ptr(), std::ptr::null()]);
         assert_eq!(planes.stride, [4, 4, 0]);
         assert_eq!((planes.width, planes.height), (3, 3));

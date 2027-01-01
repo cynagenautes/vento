@@ -42,11 +42,12 @@ typedef struct vento_video_decoder vento_video_decoder;
    the decoder was opened for, or as this one if that is wider, would end with
    its width rounded up to a multiple of 32, or up to the next row if that is
    sooner. They may be the decoder's own memory: read only, and valid until it
-   is given another frame or closed. */
+   is given another frame or closed, or a copy, which `copied` says. */
 typedef struct vento_video_planes {
     const uint8_t *data[3];
     int32_t stride[3];
     int width, height;
+    bool copied;
 } vento_video_planes;
 
 typedef struct vento_video_decoders {

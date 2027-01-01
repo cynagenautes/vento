@@ -30,6 +30,16 @@
 
 #include <vento/video.h>
 
+/* How a picture's planes reached the library: as the decoder left them or
+   copied, and in which layout. */
+typedef enum VentoH264Planes {
+    VENTO_H264_NO_PLANES, /* no picture yet */
+    VENTO_H264_NV12_DIRECT,
+    VENTO_H264_NV12_COPY,
+    VENTO_H264_I420_DIRECT,
+    VENTO_H264_I420_COPY,
+} VentoH264Planes;
+
 /* One session's H.264: the platform's decoders, and the state of the picture
    they last decoded. Every member is safe to use from any thread. */
 typedef struct VentoH264 {
@@ -39,6 +49,8 @@ typedef struct VentoH264 {
     atomic_int hardwareHeld;
     /* Whether the last picture was hardware's: 1, 0, or -1 before any. */
     atomic_int hardware;
+    /* How the last picture's planes reached the library: a VentoH264Planes. */
+    atomic_int planes;
     /* Set when a decoder loses track of its stream: it failed mid-stream and
        was replaced, or the user changed the video decoding mode. Cleared by
        the session, which asks the server to restart the graphics

@@ -738,6 +738,12 @@ static uint8_t *plane(int rows, int row) {
     return p;
 }
 
+static bool decodingIs(VentoH264 *v, const char *expected) {
+    char text[40];
+    describeDecoding(v, text, sizeof(text));
+    return strcmp(text, expected) == 0;
+}
+
 static void convert(H264_CONTEXT *h264, int kind, uint32_t *out) {
     static const BYTE frame[4] = {0, 0, 0, 1};
     const UINT32 step = PICTURE_W * 4;
@@ -762,6 +768,8 @@ static void testPictures(void) {
             .open = fakeOpen, .mode = fakeMode, .decode_planes = lendPlanes, .close = fakeClose};
     VentoH264 v;
     CHECK(vento_h264_init(&v, &table));
+
+    CHECK(decodingIs(&v, ""));
 
     const int rows = (PICTURE_H + 1) / 2;
     uint8_t *y = plane(PICTURE_H, PICTURE_ROW), *uv = plane(rows, PICTURE_ROW);
@@ -792,8 +800,10 @@ static void testPictures(void) {
         clearedFirst = true;
         lentPlanes = i420;
         convert(h264, kind, a);
+        CHECK(decodingIs(&v, " (I420 direct)"));
         lentPlanes = nv12;
         convert(h264, kind, b);
+        CHECK(decodingIs(&v, " (NV12 direct)"));
         CHECK(memcmp(a, b, sizeof(a)) == 0);
         /* Nothing outside the rectangles, and something inside. */
         CHECK(b[0] == 0 && b[2 * PICTURE_W + 2] != 0);
@@ -810,6 +820,15 @@ static void testPictures(void) {
     }
     /* The three are not one conversion. */
     CHECK(memcmp(seen[0], seen[1], sizeof(a)) != 0 && memcmp(seen[1], seen[2], sizeof(a)) != 0);
+    atomic_store(&v.hardware, 1);
+    CHECK(decodingIs(&v, " (hardware, I420 direct)"));
+    atomic_store(&v.planes, VENTO_H264_NV12_COPY);
+    CHECK(decodingIs(&v, " (hardware, NV12 copy)"));
+    atomic_store(&v.hardware, 0);
+    atomic_store(&v.planes, VENTO_H264_I420_COPY);
+    CHECK(decodingIs(&v, " (software, I420 copy)"));
+    atomic_store(&v.planes, VENTO_H264_NO_PLANES);
+    CHECK(decodingIs(&v, " (software)"));
     free(y);
     free(uv);
     free(u);

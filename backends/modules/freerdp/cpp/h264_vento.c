@@ -64,6 +64,7 @@ bool vento_h264_init(VentoH264 *v, const vento_video_decoders *table) {
     memset(v, 0, sizeof(*v));
     atomic_init(&v->hardwareHeld, 0);
     atomic_init(&v->hardware, -1);
+    atomic_init(&v->planes, VENTO_H264_NO_PLANES);
     atomic_init(&v->restart, false);
     atomic_init(&v->failed, false);
     pthread_mutex_init(&v->lock, NULL);
@@ -258,6 +259,9 @@ static int vento_h264_subsystem_decompress(H264_CONTEXT *WINPR_RESTRICT h264,
         h264_set_decoded_i420(h264, plane, stride, (UINT32) planes.width, (UINT32) planes.height);
     }
 
+    atomic_store(&v->planes, plane[2] == NULL
+            ? (planes.copied ? VENTO_H264_NV12_COPY : VENTO_H264_NV12_DIRECT)
+            : (planes.copied ? VENTO_H264_I420_COPY : VENTO_H264_I420_DIRECT));
     atomic_store(&v->hardware, t->hardware != NULL ? t->hardware(c->decoder) : -1);
     const uint64_t now = nowMicros();
     if (t->status != NULL && now - c->lastStatus >= STATUS_EVERY_US) {
