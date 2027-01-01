@@ -251,7 +251,8 @@ public final class Harness implements ZoomSink, CursorController.PointerSink, Mo
     /**
      * Add the toolbar, visible, with the four standard items. Its actions are
      * logged to {@link #toolbarTaps} as {@code toolbar disconnect}, and a drag
-     * that ends as {@code toolbar moved 0.42}.
+     * that ends as {@code toolbar moved 0.420}, with {@code right} after it on
+     * that edge.
      */
     public Harness withToolbar() {
         return withToolbar(Toolbar.standard());
@@ -271,8 +272,8 @@ public final class Harness implements ZoomSink, CursorController.PointerSink, Mo
             }
 
             @Override
-            public void toolbarMoved(float fraction) {
-                record(toolbarTaps, fmt("toolbar moved %.3f", fraction));
+            public void toolbarMoved(float fraction, boolean right) {
+                record(toolbarTaps, fmt("toolbar moved %.3f", fraction) + (right ? " right" : ""));
             }
         });
         toolbar.setViewSize(viewW, viewH);

@@ -130,7 +130,7 @@
     <string name="settings_modifier_resets_ime">Reset IME state when pressing modifiers</string>
     <string name="settings_modifier_resets_ime_summary">Return to the main IME view when pressing Ctrl, Alt or Shift on the extension keyboard.</string>
     <string name="settings_controls">Session controls</string>
-    <string name="settings_controls_summary">Change how the disconnect, connection info, keyboard, and mouse actions are displayed.</string>
+    <string name="settings_controls_summary">Change how the disconnect, connection info, keyboard, and mouse actions are displayed. The toolbar can be dragged to either side of the screen.</string>
     <string name="controls_toolbar">Toolbar</string>
     <string name="controls_regions">Touch regions</string>
     <string name="controls_both">Toolbar and touch regions</string>

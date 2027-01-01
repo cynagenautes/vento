@@ -1222,8 +1222,9 @@ of them holding a key that may not be in the new list.
 
 ### 3.22 A toolbar that can be seen
 
-Four buttons and a grip on the left edge, over the desktop, dragged up and down
-by either. It is not a reversal of §3.5 but the second answer to the question
+Four buttons and a grip on the left or right edge, over the desktop, dragged up
+and down by either, and across to the other edge: it changes sides when the
+finger crosses the middle, and starts on the left. It is not a reversal of §3.5 but the second answer to the question
 §3.5 left open: the bands work and there is nothing to look at. The two are
 compatible by construction — the regions classify a *tap* inside the gesture
 layer, this claims pointers before the gesture layer sees them — so nothing
@@ -1236,12 +1237,14 @@ cannot reach. A host with more to offer puts it where both can get to it — the
 app's sound switch is on the connection panel, which the `information` button
 and region both open. It keeps the column at the 200 dp below, too.
 
-**Flush to the left edge**, whatever that edge costs — a column indented by a
+**Flush to its edge**, whatever that edge costs — a column indented by a
 corner radius reads as a panel that has come loose — and held off the top and
-the bottom, which is where a bar, a cutout or the key row is.
+the bottom, which is where a bar, a cutout or the key row is. The exception is
+the mouse overlay's wheel strip, which is up the right edge and claims touches
+first: while it is out, a column on that side sits beside it.
 
 **44 dp buttons and a 24 dp grip, which is 200 dp, and that is the whole of the
-geometry argument.** The left edge is where the system's back gesture is, a
+geometry argument.** The side edges are where the system's back gesture is, a
 claimed pointer does not change that (the platform decides before the app sees
 the stream), and `setSystemGestureExclusionRects` — which nothing here used
 before — is honoured up to **200 dp per edge**. Four buttons and a grip are
@@ -1253,12 +1256,12 @@ a view-only session offers three buttons rather than four greyed ones.
 **The grip is at the bottom**, away from the button with no undo: a mis-aimed
 drag next to *disconnect* is a mis-aimed tap next to it. It is a hint rather
 than a requirement — a pointer that lands on a button and travels more than
-8 dp drags too, and abandons the press — and buttons fire on release, on the
+8 dp in any direction drags too, and abandons the press — and buttons fire on release, on the
 item they started on, which is the extension row's rule.
 
 **It does not inset the desktop.** The picture runs underneath and the pointer
 can reach the pixels behind it, which is the floating info bar's bargain. What
-that costs is the left edge's bump scroll (§1.6) wherever the column has been
+that costs is its edge's bump scroll (§1.6) wherever the column has been
 dragged to, which is the second reason it moves; insetting would take the same
 pixels away permanently and from the picture as well.
 

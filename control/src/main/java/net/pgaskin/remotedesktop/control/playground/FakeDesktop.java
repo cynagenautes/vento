@@ -51,7 +51,7 @@ public final class FakeDesktop implements CursorController.PointerSink, KeySink 
         RELATIVE,
         /** The toolbar tap regions, drawn while they are on. */
         REGIONS,
-        /** The column of buttons on the left edge, the alternative to REGIONS. */
+        /** The column of buttons on a side edge, the alternative to REGIONS. */
         TOOLBAR,
         /** The mouse button / wheel overlay; the {@code mouse} region does this too. */
         MOUSE,

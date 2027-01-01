@@ -650,7 +650,7 @@ public final class PlaygroundView extends View
     }
 
     @Override
-    public void toolbarMoved(float fraction) {
+    public void toolbarMoved(float fraction, boolean right) {
         invalidate();
     }
 
@@ -862,7 +862,7 @@ public final class PlaygroundView extends View
         // Not one of the viewport's insets (the toolbar floats over the picture),
         // but the band it may be dragged in is bounded by what the keyboard
         // *occupies*, which is a bigger number than what it insets by.
-        toolbar.setInsets(0, top, Math.max(top, keyboard.heightPx()));
+        toolbar.setInsets(0, top, overlay.insetRightPx(), Math.max(top, keyboard.heightPx()));
         baseScale = viewport.getScale();
     }
 

@@ -191,7 +191,7 @@ public class ToolbarTest {
     public void theKeyboardTakesTheBottomOfTheBand() {
         final Harness h = bar();
         final float keyboard = h.cfg.dp(200);
-        h.toolbar.setInsets(0, 0, keyboard);
+        h.toolbar.setInsets(0, 0, 0, keyboard);
         h.toolbar.setPosition(1f);
         assertEquals(h.viewH - keyboard, h.toolbar.bottom(), 0.01f);
     }
@@ -212,9 +212,70 @@ public class ToolbarTest {
     @Test
     public void aBandWithNoRoomClampsToTheTop() {
         final Harness h = bar();
-        h.toolbar.setInsets(0, 0, h.viewH);
+        h.toolbar.setInsets(0, 0, 0, h.viewH);
         h.toolbar.setPosition(1f);
         assertEquals(0f, h.toolbar.top(), 0.01f);
+    }
+
+    // ---- the other edge ----------------------------------------------------
+
+    /** Dragged past the middle it is on the right edge, and says so when let go of. */
+    @Test
+    public void aDragPastTheMiddleMovesItToTheOtherEdge() {
+        final Harness h = bar();
+        final Toolbar.Bounds g = h.toolbar.grip();
+        final float y = g.centreY(), top = h.toolbar.top();
+        h.down(0, g.centreX(), y);
+        h.move(0, h.viewW / 2f - 10, y);
+        assertEquals(0f, h.toolbar.left(), 0.01f);
+        h.move(0, h.viewW / 2f + 10, y);
+        assertTrue(h.toolbar.onRight());
+        assertEquals(h.viewW, h.toolbar.right(), 0.01f);
+        assertEquals(h.cfg.dp(44), h.toolbar.right() - h.toolbar.left(), 0.01f);
+        assertEquals("only sideways", top, h.toolbar.top(), 0.01f);
+        h.up(0, h.viewW / 2f + 10, y);
+        assertEquals(1, h.toolbarTaps.size());
+        assertTrue(h.toolbarTaps.get(0).endsWith(" right"));
+    }
+
+    /** ... and back again, from a button and with no vertical movement. */
+    @Test
+    public void aSidewaysDragFromAButtonBringsItBack() {
+        final Harness h = bar();
+        h.toolbar.setOnRight(true);
+        final float[] p = button(h, 0);
+        h.down(0, p[0], p[1]);
+        h.move(0, 100, p[1]);
+        assertTrue(h.toolbar.dragging());
+        h.up(0, 100, p[1]);
+        assertFalse(h.toolbar.onRight());
+        assertEquals(0f, h.toolbar.left(), 0.01f);
+        assertEquals("the move is reported, the button is not", 1, h.toolbarTaps.size());
+        assertFalse(h.toolbarTaps.get(0).endsWith(" right"));
+    }
+
+    /** The buttons work there, and the left edge is the desktop's again. */
+    @Test
+    public void theButtonsAreWhereTheColumnIs() {
+        final Harness h = bar();
+        final float[] left = button(h, 0);
+        h.toolbar.setOnRight(true);
+        final float[] right = button(h, 0);
+        h.down(0, left[0], left[1]).up(0);
+        assertEquals(List.of(), h.toolbarTaps);
+        h.down(0, right[0], right[1]).up(0);
+        assertEquals(List.of("toolbar disconnect"), h.toolbarTaps);
+    }
+
+    /** What covers the right edge moves the column off it, and only there. */
+    @Test
+    public void theRightInsetAppliesOnTheRight() {
+        final Harness h = bar();
+        h.toolbar.setInsets(0, 0, 150, 0);
+        assertEquals(0f, h.toolbar.left(), 0.01f);
+        h.toolbar.setOnRight(true);
+        assertEquals(h.viewW - 150, h.toolbar.right(), 0.01f);
+        assertEquals(h.toolbar.left(), h.toolbar.items().get(0).left(), 0.01f);
     }
 
     // ---- the item list is the caller's -------------------------------------

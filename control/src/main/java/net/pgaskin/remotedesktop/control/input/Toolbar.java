@@ -9,8 +9,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A column of buttons over the desktop, on the left edge, that can be dragged up
- * and down: the affordance {@link TapRegions} deliberately is not.
+ * A column of buttons over the desktop, on the left or the right edge, that can
+ * be dragged up and down and across to the other one: the affordance
+ * {@link TapRegions} deliberately is not.
  *
  * <p>The two are alternatives to each other and never meet (the regions are a
  * classification of <em>taps</em> inside the gesture layer, and this claims
@@ -24,7 +25,7 @@ import java.util.Set;
  * <p><b>It does not inset the desktop.</b> The picture runs underneath and the
  * pointer can reach the pixels behind it, which is the floating info bar's
  * bargain and the reason a drawer is expected to fade it as the pointer nears.
- * What that costs is the left edge's bump scroll wherever the column has been
+ * What that costs is its edge's bump scroll wherever the column has been
  * dragged to, which is the second reason it moves.
  */
 public final class Toolbar implements TouchRouter.Claim {
@@ -45,10 +46,11 @@ public final class Toolbar implements TouchRouter.Claim {
 
         /**
          * The column was dragged and let go of, at this fraction of the band it
-         * may occupy. Called on the release rather than on every move, since
-         * what a host does with it is write it down.
+         * may occupy, on the right edge or the left. Called on the release
+         * rather than on every move, since what a host does with it is write it
+         * down.
          */
-        default void toolbarMoved(float fraction) {
+        default void toolbarMoved(float fraction, boolean right) {
         }
     }
 
@@ -84,18 +86,20 @@ public final class Toolbar implements TouchRouter.Claim {
     private Bounds grip;
 
     private int viewW, viewH;
-    private float insetLeft, insetTop, insetBottom;
+    private float insetLeft, insetTop, insetRight, insetBottom;
     private boolean visible;
 
     /** Where the column sits in the band it may occupy, 0 at the top. */
     private float fraction = 0.35f;
+    /** Which edge it is on. */
+    private boolean onRight;
 
     private static final int NONE = Integer.MIN_VALUE;
 
     private int activeId = NONE;
     private Item activeItem;
     private boolean dragging;
-    private float pressY, pressTop;
+    private float pressX, pressY, pressTop;
     private long spare;         // extra fingers: claimed so they cannot reach the pad, then ignored
 
     public Toolbar(Config cfg) {
@@ -143,17 +147,20 @@ public final class Toolbar implements TouchRouter.Claim {
     }
 
     /**
-     * What the column may not sit in: the left edge's own inset, whatever is at
-     * the top of the window, and whatever covers the bottom of it (in practice
-     * the extension keyboard, which is drawn over the desktop rather than an
-     * inset of it).
+     * What the column may not sit in: each side edge's own inset (in practice
+     * the mouse overlay's wheel strip, on the right), whatever is at the top of
+     * the window, and whatever covers the bottom of it (in practice the
+     * extension keyboard, which is drawn over the desktop rather than an inset
+     * of it).
      */
-    public void setInsets(float left, float top, float bottom) {
-        if (left == insetLeft && top == insetTop && bottom == insetBottom) {
+    public void setInsets(float left, float top, float right, float bottom) {
+        if (left == insetLeft && top == insetTop
+                && right == insetRight && bottom == insetBottom) {
             return;
         }
         insetLeft = left;
         insetTop = top;
+        insetRight = right;
         insetBottom = bottom;
         layout();
         changed();
@@ -201,6 +208,20 @@ public final class Toolbar implements TouchRouter.Claim {
         changed();
     }
 
+    /** Whether the column is on the right edge rather than the left. */
+    public boolean onRight() {
+        return onRight;
+    }
+
+    public void setOnRight(boolean right) {
+        if (onRight == right) {
+            return;
+        }
+        onRight = right;
+        layout();
+        changed();
+    }
+
     // ---- what the view draws ----------------------------------------------
 
     public List<Bounds> items() {
@@ -227,11 +248,11 @@ public final class Toolbar implements TouchRouter.Claim {
     }
 
     public float left() {
-        return insetLeft;
+        return onRight ? viewW - insetRight - cfg.toolbarButtonPx : insetLeft;
     }
 
     public float right() {
-        return insetLeft + cfg.toolbarButtonPx;
+        return left() + cfg.toolbarButtonPx;
     }
 
     public float top() {
@@ -290,6 +311,7 @@ public final class Toolbar implements TouchRouter.Claim {
         // on the grip is dragging from the first pixel, since there is nothing
         // else it could be doing.
         dragging = activeItem == null;
+        pressX = x;
         pressY = y;
         pressTop = top();
         changed();
@@ -301,11 +323,14 @@ public final class Toolbar implements TouchRouter.Claim {
         if (id != activeId) {
             return;
         }
-        if (!dragging && Math.abs(y - pressY) > cfg.toolbarDragSlopPx) {
+        if (!dragging && Math.hypot(x - pressX, y - pressY) > cfg.toolbarDragSlopPx) {
             dragging = true;
             activeItem = null;  // it is a drag now, and the button does not fire
         }
         if (dragging) {
+            // It changes edges when the finger crosses the middle rather than
+            // following it across, since there is nowhere in between to leave it.
+            onRight = x > viewW / 2.0f;
             final float b = band();
             fraction = b <= 0 ? 0
                     : clamp((pressTop + (y - pressY) - insetTop) / b, 0, 1);
@@ -331,7 +356,7 @@ public final class Toolbar implements TouchRouter.Claim {
 
         if (wasDragging) {
             if (listener != null) {
-                listener.toolbarMoved(fraction);
+                listener.toolbarMoved(fraction, onRight);
             }
         } else if (item != null && item == itemAt(x, y) && listener != null) {
             // Still on the button it started on, which is the extension row's

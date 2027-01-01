@@ -368,7 +368,7 @@ public final class Chrome {
     // ---- the toolbar --------------------------------------------------------
 
     /**
-     * The column of buttons on the left edge, and the grip under it.
+     * The column of buttons on a side edge, and the grip under it.
      *
      * <p>Two rules the info bar does not have. <b>The hit test does not fade</b>:
      * a toolbar at a tenth is still a target at full size, which is the answer
@@ -395,22 +395,34 @@ public final class Chrome {
         final float radius = cfg.dp(8);
         box.set(l, top, r, bottom);
         panel.setColor(alpha(0x8c0b0f14, fade));
-        edged(box, radius, l, 0, viewWidth, viewHeight);
+        final boolean right = toolbar.onRight();
+        edged(box, radius, right ? 0 : l, 0, right ? r : viewWidth, viewHeight);
         c.drawPath(path, panel);
 
         // An outline on three sides: at this opacity the panel's own edge is
-        // lost against a dark picture, and the left one is against the side of
+        // lost against a dark picture, and the fourth is against the side of
         // the screen, where a line reads as a sliver of something rather than as
         // the edge of this.
         path.rewind();
-        path.moveTo(l, top);
-        path.lineTo(r - radius, top);
-        box.set(r - 2 * radius, top, r, top + 2 * radius);
-        path.arcTo(box, 270, 90);
-        path.lineTo(r, bottom - radius);
-        box.set(r - 2 * radius, bottom - 2 * radius, r, bottom);
-        path.arcTo(box, 0, 90);
-        path.lineTo(l, bottom);
+        if (right) {
+            path.moveTo(r, top);
+            path.lineTo(l + radius, top);
+            box.set(l, top, l + 2 * radius, top + 2 * radius);
+            path.arcTo(box, 270, -90);
+            path.lineTo(l, bottom - radius);
+            box.set(l, bottom - 2 * radius, l + 2 * radius, bottom);
+            path.arcTo(box, 180, -90);
+            path.lineTo(r, bottom);
+        } else {
+            path.moveTo(l, top);
+            path.lineTo(r - radius, top);
+            box.set(r - 2 * radius, top, r, top + 2 * radius);
+            path.arcTo(box, 270, 90);
+            path.lineTo(r, bottom - radius);
+            box.set(r - 2 * radius, bottom - 2 * radius, r, bottom);
+            path.arcTo(box, 0, 90);
+            path.lineTo(l, bottom);
+        }
         marker.setColor(alpha(0x33ffffff, fade));
         c.drawPath(path, marker);
         marker.setColor(0x66ffffff);

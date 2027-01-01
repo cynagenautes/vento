@@ -285,6 +285,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         toolbar = new Toolbar(cfg);
         toolbar.setItems(Toolbar.standard());
         toolbar.setPosition(AppSettings.toolbarPosition(ctx));
+        toolbar.setOnRight(AppSettings.toolbarOnRight(ctx));
         router.addClaim(toolbar);
         // A third button source, for the same reason the overlay has its own: a
         // mouse holding LEFT while a finger taps the touchpad must not have its
@@ -1066,11 +1067,12 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         // desktop. It needs the band it may be dragged in: inside this window's
         // edges, and clear of the keyboard's full height, which is larger than
         // the keyboard's inset.
-        // Flush to the left edge regardless of what covers it: the toolbar is
+        // Flush to its side edge regardless of what covers it: the toolbar is
         // a widget over the picture, and a column indented by a corner radius
         // looks detached. Only the top and bottom are kept clear, since that is
-        // where the bars and cutouts are.
-        toolbar.setInsets(0, windowEdges[1],
+        // where the bars and cutouts are, and on the right the overlay's wheel
+        // strip, which would otherwise take the toolbar's touches.
+        toolbar.setInsets(0, windowEdges[1], overlay.insetRightPx(),
                 Math.max(windowEdges[3], keyboard.heightPx()));
         baseScale = viewport.getScale();
         invalidate();
@@ -1148,12 +1150,12 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     }
 
     @Override
-    public void toolbarMoved(float fraction) {
-        AppSettings.setToolbarPosition(getContext(), fraction);
+    public void toolbarMoved(float fraction, boolean right) {
+        AppSettings.setToolbarPosition(getContext(), fraction, right);
     }
 
     /**
-     * The left edge has the system back gesture, and claiming the pointer does
+     * Both side edges have the system back gesture, and claiming the pointer does
      * not prevent it: the platform decides before this view gets the events. So
      * the toolbar's box is excluded from system gestures, and updated every time
      * it moves, which is why this runs on the change notification rather than
