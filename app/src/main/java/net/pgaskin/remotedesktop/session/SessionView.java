@@ -700,7 +700,7 @@ public final class SessionView extends View implements CursorController.Listener
         backend.keyUp(keyId);
     }
 
-    // ---- an input method composing what the keyboard types ---------------------------------------------------------
+    // ---- an input method composing what the keyboard types ------------------
 
     @Override
     public boolean onCheckIsTextEditor() {

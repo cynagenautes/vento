@@ -184,6 +184,8 @@ By default there is none: the host takes every key before the input method does
 (`View.dispatchKeyEventPreIme`, for `Config.keysBeforeIme`), since the far end has
 its own. An input method keeps the shortcuts that switch it, Ctrl+Space among
 them, and a Japanese keyboard's conversion keys, and nobody further on sees them.
+The host keeps it away from the window altogether (`FLAG_ALT_FOCUSABLE_IM`), since a
+captured pointer's events go by way of it as well.
 
 With that off, `ui/TextInput` and `input/TextDelta`. A key goes to the input method
 before it comes to the view, and one that composes keeps it and answers with text,

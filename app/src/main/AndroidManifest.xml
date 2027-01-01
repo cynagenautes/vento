@@ -26,7 +26,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
         For a session to be given the keys the system would act on itself, such
-        as Meta (SessionActivity.captureKeyboard). Granted at install.
+        as Meta (SessionActivity.captureInput). Granted at install.
     -->
     <uses-permission android:name="android.permission.CAPTURE_KEYBOARD" />
 

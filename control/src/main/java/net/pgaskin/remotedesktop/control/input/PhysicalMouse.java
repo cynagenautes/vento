@@ -106,6 +106,21 @@ public final class PhysicalMouse {
     }
 
     /**
+     * The pointer went down, which it does for the first of the left, right and
+     * middle buttons and only with none of them held. So one still held here was
+     * let go of without our hearing of it, and keeping it would make this press
+     * no change at all: a click that does nothing.
+     */
+    public void pointerDown(int androidButtons) {
+        final int stale = held & toRfbMask(BUTTON_PRIMARY | BUTTON_SECONDARY | BUTTON_TERTIARY);
+        if (stale != 0) {
+            held &= ~stale;
+            sink.mouseUp(stale);
+        }
+        buttonState(androidButtons);
+    }
+
+    /**
      * Wheel motion in notches: 1.0 is one detent, and a high-resolution wheel or
      * a laptop touchpad sends fractions of one. Accumulated rather than rounded,
      * so a precision wheel produces the same number of clicks per turn as a
@@ -178,10 +193,13 @@ public final class PhysicalMouse {
                     motion(ev.getHistoricalX(h), ev.getHistoricalY(h));
                 }
                 motion(ev.getX(), ev.getY());
+                // It says what is held too, for a press or a release we missed.
+                buttonState(ev.getButtonState());
             }
+            case MotionEvent.ACTION_DOWN -> pointerDown(ev.getButtonState());
             case MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE,
-                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP ->
-                    buttonState(ev.getButtonState());
+                 MotionEvent.ACTION_UP -> buttonState(ev.getButtonState());
+            case MotionEvent.ACTION_CANCEL -> cancel();
             case MotionEvent.ACTION_SCROLL -> scroll(
                     ev.getAxisValue(MotionEvent.AXIS_HSCROLL),
                     ev.getAxisValue(MotionEvent.AXIS_VSCROLL));
@@ -262,7 +280,7 @@ public final class PhysicalMouse {
                 lastX = ev.getX();
                 lastY = ev.getY();
                 havePosition = true;
-                buttonState(ev.getButtonState());
+                pointerDown(ev.getButtonState());
             }
             case MotionEvent.ACTION_MOVE -> {
                 for (int h = 0; h < ev.getHistorySize(); h++) {

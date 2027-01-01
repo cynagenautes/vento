@@ -109,6 +109,27 @@ public class PhysicalMouseTest {
         assertEquals(List.of(), h.mouse);
     }
 
+    /** A release that never arrived must not swallow the next click. */
+    @Test
+    public void aPressAfterALostReleaseIsStillAPress() {
+        final Harness h = mouse();
+        h.physicalMouse.pointerDown(1);
+        h.physicalMouse.buttonState(1);   // the button press that follows a down
+        assertEquals(List.of("phys down LEFT"), h.mouse);
+        h.reset();
+
+        h.physicalMouse.pointerDown(1);
+        h.physicalMouse.buttonState(1);
+        h.physicalMouse.buttonState(0);
+        assertEquals(List.of("phys up LEFT", "phys down LEFT", "phys up LEFT"), h.mouse);
+        h.reset();
+
+        h.physicalMouse.pointerDown(1);
+        h.physicalMouse.pointerDown(2);
+        assertEquals("nor become a chord",
+                List.of("phys down LEFT", "phys up LEFT", "phys down RIGHT"), h.mouse);
+    }
+
     // ---- the wheel ---------------------------------------------------------
 
     @Test

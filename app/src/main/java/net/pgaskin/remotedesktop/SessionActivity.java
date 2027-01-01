@@ -182,7 +182,7 @@ public final class SessionActivity extends Activity
         // screenshot is what tells two sessions apart.
         inputPrefs = InputSettings.prefs(this).getAll();
         view = new SessionView(this, session.backend(), this, inputConfig());
-        captureKeyboard();
+        captureInput();
         // The connection's own options rather than the backend's: an app option
         // is not part of a backend's schema, so `Options.forConnection` drops
         // it. A session from the command line reads it from the same --es
@@ -296,7 +296,7 @@ public final class SessionActivity extends Activity
         }
         inputPrefs = stored;
         view.applySettings(inputConfig());
-        captureKeyboard();
+        captureInput();
     }
 
     /** The input settings, as they apply to this session's protocol. */
@@ -313,14 +313,27 @@ public final class SessionActivity extends Activity
 
     /**
      * Ask for the keys the system would act on itself (the Windows key above
-     * all), or give them back. It is the window's, for as long as it has the
-     * focus, and a few stay the system's regardless.
+     * all), and keep the input method out of the window, or give both back. The
+     * first is for as long as the window has the focus, and a few keys stay the
+     * system's regardless.
+     *
+     * <p>An input method is given not only the keys of a window it can be used
+     * in but the captured pointer's events too, and the window has them once it
+     * answers: that is a round trip to another process for every movement and
+     * click, and a click it keeps is lost.
      */
-    private void captureKeyboard() {
+    private void captureInput() {
+        final Config config = view.config();
         final WindowManager.LayoutParams attributes = getWindow().getAttributes();
-        if (attributes.hasKeyboardCapture() != view.config().keyboardCapture) {
-            attributes.setKeyboardCaptureEnabled(view.config().keyboardCapture);
+        final int noIme = WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+        final int flags = config.keysBeforeIme
+                ? attributes.flags | noIme : attributes.flags & ~noIme;
+        if (attributes.hasKeyboardCapture() != config.keyboardCapture) {
+            attributes.setKeyboardCaptureEnabled(config.keyboardCapture);
             getWindow().setAttributes(attributes);
+        }
+        if (attributes.flags != flags) {
+            getWindow().setFlags(flags, noIme);
         }
     }
 
@@ -335,22 +348,22 @@ public final class SessionActivity extends Activity
      * only while an RDP one is connected: everything else, this screen while it
      * connects included, is left to the system.
      *
-     * <p>A preference, as a video player's is. The system picks a mode the
-     * display has, and another window on the screen may want a faster one. The
-     * boost it gives a window that is touched is turned off with it, or every
-     * touch would raise the rate again.
+     * <p>Of the window rather than of the view ({@code setRequestedFrameRate}),
+     * which asks as a video does: the system raises the rate of those whenever
+     * there is input, so moving the cursor would undo it. A window's preference
+     * is exempt, and overrides what the views in it ask for. It is still a
+     * preference, and the system picks from the modes the display has.
      */
     private void limitFrameRate() {
         final boolean limit = AppSettings.rdpFrameLimit(this)
                 && RDP_BACKENDS.contains(backendId())
                 && session.state() == Backend.State.CONNECTED;
-        final float rate = limit ? RDP_FRAME_RATE : View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT;
-        if (Float.compare(view.getRequestedFrameRate(), rate) == 0) {
-            return;
+        final float rate = limit ? RDP_FRAME_RATE : 0;
+        final WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        if (attributes.preferredRefreshRate != rate) {
+            attributes.preferredRefreshRate = rate;
+            getWindow().setAttributes(attributes);
         }
-        view.setRequestedFrameRate(rate);
-        getWindow().setFrameRateBoostOnTouchEnabled(!limit);
-        view.invalidate(); // a view asks when it draws
     }
 
     /** The HUD setting, or {@code --ez hud true} for one session. */
