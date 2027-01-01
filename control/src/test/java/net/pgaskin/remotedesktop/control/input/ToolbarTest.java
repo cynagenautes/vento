@@ -325,6 +325,17 @@ public class ToolbarTest {
         assertEquals("the desktop was not clicked", List.of(), h.mouse);
     }
 
+    @Test
+    public void theButtonUnderTheCursorIsKnown() {
+        final Harness h = bar();
+        final float[] p = button(h, 2);
+        assertEquals(h.toolbar.items().get(2).item(), h.toolbar.at(p[0], p[1]));
+        assertNull("not the grip", h.toolbar.at(p[0], h.toolbar.grip().centreY()));
+        assertNull("nor beside it", h.toolbar.at(h.toolbar.right() + 1, p[1]));
+        h.toolbar.setVisible(false);
+        assertNull(h.toolbar.at(p[0], p[1]));
+    }
+
     /** Only the left button is the toolbar's, and only on the toolbar. */
     @Test
     public void everyOtherClickIsTheDesktops() {

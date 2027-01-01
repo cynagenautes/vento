@@ -271,6 +271,11 @@ public final class Toolbar {
                 && x >= left() && x < right() && y >= top() && y < bottom();
     }
 
+    /** The button at a point of the view, or null. */
+    public Item at(float x, float y) {
+        return contains(x, y) ? itemAt(x, y) : null;
+    }
+
     /** Take this press? Asked once, when it starts. */
     public boolean claimTouch(int id, float x, float y) {
         if (!contains(x, y)) {

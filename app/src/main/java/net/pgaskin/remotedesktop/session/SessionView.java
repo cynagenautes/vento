@@ -879,11 +879,15 @@ public final class SessionView extends View implements CursorController.Listener
             c.scale(viewport.getScale(), viewport.getScale());
             mirror.draw(c, bitmapPaint);
             c.restoreToCount(save);
-            drawCursor(c);
         }
 
-        if (chrome.drawToolbar(c, toolbar)) {
+        if (chrome.drawToolbar(c, toolbar, cursor.isRelative() ? null
+                : toolbar.at(cursor.screenX(), cursor.screenY()))) {
             postInvalidateOnAnimation();
+        }
+        // Over the toolbar, which the mouse can press.
+        if (mirror != null) {
+            drawCursor(c);
         }
         if (hudVisible) {
             hud.draw(c, getWidth(), getHeight(), mirror, backendState,

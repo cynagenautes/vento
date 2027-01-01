@@ -78,9 +78,10 @@ public final class Chrome {
     /**
      * The column of buttons on a side edge, and the grip under it.
      *
+     * @param hovered the button the cursor is on, or null
      * @return whether another frame is wanted (a ripple is mid-flight)
      */
-    public boolean drawToolbar(Canvas c, Toolbar toolbar) {
+    public boolean drawToolbar(Canvas c, Toolbar toolbar, Toolbar.Item hovered) {
         if (!toolbar.visible() || toolbar.items().isEmpty()) {
             return false;
         }
@@ -117,8 +118,9 @@ public final class Chrome {
 
         boolean animating = false;
         for (Toolbar.Bounds b : toolbar.items()) {
-            if (toolbar.pressedItem() == b.item()) {
-                panel.setColor(0x1affffff);
+            final boolean pressed = toolbar.pressedItem() == b.item();
+            if (pressed || hovered == b.item()) {
+                panel.setColor(pressed ? 0x33ffffff : 0x1affffff);
                 c.drawRect(b.left(), b.top(), b.right(), b.bottom(), panel);
             }
             animating |= drawRipple(c, b);
