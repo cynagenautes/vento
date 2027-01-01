@@ -477,7 +477,7 @@ final class Transfer {
         }
         return switch (o.type()) {
             case BOOL -> "true".equals(v) || "false".equals(v);
-            case CHOICE -> o.choices().stream().anyMatch(c -> c.value().equals(v));
+            case CHOICE -> o.accepts(v);
             case INT -> {
                 try {
                     Integer.parseInt(v.trim());

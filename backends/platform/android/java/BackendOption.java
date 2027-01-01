@@ -29,6 +29,8 @@ import java.util.function.Predicate;
  * @param summary      the longer explanation, or null
  * @param type         which control to offer
  * @param choices      for {@link Type#CHOICE}, in display order; empty otherwise
+ * @param custom       for {@link Type#CHOICE}, what it takes besides
+ *                     {@code choices}, or null where those are all there is
  * @param defaultValue what the backend does when nothing is set
  * @param scope        whose setting it is: the connection's or the backend's
  * @param live         whether {@link Backend#setOption} does anything mid-session
@@ -36,8 +38,8 @@ import java.util.function.Predicate;
  *                     all, or null
  */
 public record BackendOption(String key, String label, String summary, Type type,
-                            List<Choice> choices, String defaultValue, Scope scope,
-                            boolean live, Gate gate) {
+                            List<Choice> choices, Custom custom, String defaultValue,
+                            Scope scope, boolean live, Gate gate) {
 
     public enum Type {
         /** {@code "true"} / {@code "false"}. */
@@ -104,28 +106,85 @@ public record BackendOption(String key, String label, String summary, Type type,
         }
     }
 
+    /**
+     * What a {@link Type#CHOICE} takes besides its {@link #choices}: a value the
+     * user types, in a form a screen can ask for and label without knowing what
+     * it is for. {@code api::options::Custom}, used by the Linux client and by
+     * the backends' lists, is the same rule; the two are held to the same cases
+     * by {@code backends/api/tests/options.json}.
+     *
+     * @param min the smallest number the value may hold
+     * @param max the largest
+     */
+    public record Custom(Kind kind, int min, int max) {
+        public enum Kind {
+            /** {@code WIDTHxHEIGHT}, each side within the range. */
+            SIZE,
+            /** A whole percentage, without the sign. */
+            PERCENT
+        }
+
+        /**
+         * Whether {@code value} is one of these, exactly as it is stored:
+         * digits only, so no sign, space or leading zero.
+         */
+        public boolean accepts(String value) {
+            return switch (kind) {
+                case SIZE -> {
+                    final int at = value.indexOf('x');
+                    yield at > 0 && number(value.substring(0, at))
+                            && number(value.substring(at + 1));
+                }
+                case PERCENT -> number(value);
+            };
+        }
+
+        /** Whether {@code text} is a number the value may hold. */
+        public boolean number(String text) {
+            // Nine digits always fit in an int.
+            if (text.isEmpty() || text.length() > 9 || text.charAt(0) == '0') {
+                return false;
+            }
+            for (int i = 0; i < text.length(); i++) {
+                if (text.charAt(i) < '0' || text.charAt(i) > '9') {
+                    return false;
+                }
+            }
+            final int n = Integer.parseInt(text);
+            return n >= min && n <= max;
+        }
+
+        /** An accepted value as the choices beside it are labelled. */
+        private String label(String value) {
+            return switch (kind) {
+                case SIZE -> value.replace("x", " × ");
+                case PERCENT -> value + "%";
+            };
+        }
+    }
+
     public static BackendOption bool(String key, String label, String summary,
                                      boolean defaultValue, Scope scope, boolean live) {
-        return new BackendOption(key, label, summary, Type.BOOL, List.of(),
+        return new BackendOption(key, label, summary, Type.BOOL, List.of(), null,
                 Boolean.toString(defaultValue), scope, live, null);
     }
 
     public static BackendOption integer(String key, String label, String summary,
                                         int defaultValue, Scope scope, boolean live) {
-        return new BackendOption(key, label, summary, Type.INT, List.of(),
+        return new BackendOption(key, label, summary, Type.INT, List.of(), null,
                 Integer.toString(defaultValue), scope, live, null);
     }
 
     public static BackendOption text(String key, String label, String summary,
                                      String defaultValue, Scope scope, boolean live) {
-        return new BackendOption(key, label, summary, Type.TEXT, List.of(),
+        return new BackendOption(key, label, summary, Type.TEXT, List.of(), null,
                 defaultValue, scope, live, null);
     }
 
     public static BackendOption choice(String key, String label, String summary,
                                        String defaultValue, Scope scope, boolean live,
                                        Choice... choices) {
-        return new BackendOption(key, label, summary, Type.CHOICE, List.of(choices),
+        return new BackendOption(key, label, summary, Type.CHOICE, List.of(choices), null,
                 defaultValue, scope, live, null);
     }
 
@@ -146,8 +205,20 @@ public record BackendOption(String key, String label, String summary, Type type,
      * on it.
      */
     public BackendOption when(String key, String... values) {
-        return new BackendOption(this.key, label, summary, type, choices, defaultValue,
+        return new BackendOption(this.key, label, summary, type, choices, custom, defaultValue,
                 scope, live, new Gate(key, List.of(values)));
+    }
+
+    /** The same {@link Type#CHOICE}, taking a typed value as well. */
+    public BackendOption orCustom(Custom custom) {
+        return new BackendOption(key, label, summary, type, choices, custom, defaultValue,
+                scope, live, gate);
+    }
+
+    /** For a {@link Type#CHOICE}: whether {@code value} is a choice or a {@link Custom} value. */
+    public boolean accepts(String value) {
+        return choices.stream().anyMatch(c -> c.value().equals(value))
+                || custom != null && custom.accepts(value);
     }
 
     /**
@@ -221,13 +292,16 @@ public record BackendOption(String key, String label, String summary, Type type,
         return changed;
     }
 
-    /** For a {@link Type#CHOICE}: what to show for {@code value}, or the value itself. */
+    /**
+     * For a {@link Type#CHOICE}: what to show for {@code value}, labelled like a
+     * choice where it is a {@link Custom} one, or the value itself.
+     */
     public String labelFor(String value) {
         for (Choice c : choices) {
             if (c.value().equals(value)) {
                 return c.label();
             }
         }
-        return value;
+        return custom != null && custom.accepts(value) ? custom.label(value) : value;
     }
 }

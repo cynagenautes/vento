@@ -10,7 +10,7 @@
 
 use crate::catalog::About;
 use crate::options::{
-    Scope, Spec, Choice, VIEW_ONLY, DESKTOP_SIZES, MONITOR_COUNTS, choice, choices, bool,
+    Scope, Spec, Choice, Custom, VIEW_ONLY, CUSTOM_DESKTOP_SIZE, DESKTOP_SIZES, MONITOR_COUNTS, choice, choices, bool, or_custom,
 };
 use crate::trust::Pinning;
 
@@ -84,27 +84,40 @@ pub static OPTIONS: &[Spec] = &[
         Scope::Connection,
         false,
     ),
-    choices(
-        "DesktopSize",
-        "Desktop size",
-        Some("Preferred screen resolution."),
-        "1920x1200",
-        Scope::Connection,
-        false,
-        DESKTOP_SIZES,
+    or_custom(
+        choices(
+            "DesktopSize",
+            "Desktop size",
+            Some("Preferred screen resolution."),
+            "1920x1200",
+            Scope::Connection,
+            false,
+            DESKTOP_SIZES,
+        ),
+        CUSTOM_DESKTOP_SIZE,
     ),
-    choices(
-        "Scale",
-        "Display scale",
-        Some("Supported on Windows 8.1 and later."),
-        "100",
-        Scope::Connection,
-        false,
-        &[
-            choice("100", "100%"),
-            choice("140", "140%"),
-            choice("180", "180%"),
-        ],
+    or_custom(
+        choices(
+            "Scale",
+            "Display scale",
+            Some("Supported on Windows 8.1 and later."),
+            "100",
+            Scope::Connection,
+            false,
+            &[
+                choice("100", "100%"),
+                choice("125", "125%"),
+                choice("140", "140%"),
+                choice("150", "150%"),
+                choice("175", "175%"),
+                choice("180", "180%"),
+                choice("200", "200%"),
+                choice("250", "250%"),
+                choice("300", "300%"),
+            ],
+        ),
+        // The protocol's range for the desktop scale factor.
+        Custom::Percent { min: 100, max: 500 },
     ),
     choices(
         "Monitors",

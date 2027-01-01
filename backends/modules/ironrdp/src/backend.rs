@@ -43,8 +43,8 @@ fn create(c: &Connect) -> Result<Arc<dyn Backend>, String> {
         domain: Some(domain.clone()),
         password: c.password.map(String::from),
         desktop_size: (
-            (width as i32).clamp(640, 8192) as u16,
-            (height as i32).clamp(480, 8192) as u16,
+            width.clamp(200, 8192) as u16,
+            height.clamp(200, 8192) as u16,
         ),
         nla: match o.get("Nla") {
             "require" => Nla::Require,

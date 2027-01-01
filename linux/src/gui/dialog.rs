@@ -467,23 +467,71 @@ fn option_row(ui: &mut Ui, spec: &'static Spec, values: &mut BTreeMap<&'static s
                 })
                 .collect();
             let value = values.entry(spec.key).or_insert_with(|| spec.default.to_string());
-            ComboBox::from_id_salt(spec.key)
-                .selected_text(spec.label_for(value, Platform::Linux).to_string())
-                .width(ui.available_width())
-                .show_ui(ui, |ui| {
-                    for choice in offered {
-                        let row = ui.selectable_value(value, choice.value.to_string(), choice.label_on(Platform::Linux));
-                        if let Some(summary) = choice.summary {
-                            row.on_hover_text(summary);
+            let list = |ui: &mut Ui, value: &mut String| {
+                ComboBox::from_id_salt(spec.key)
+                    .selected_text(spec.label_for(value, Platform::Linux).to_string())
+                    .width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        for choice in offered {
+                            let row =
+                                ui.selectable_value(value, choice.value.to_string(), choice.label_on(Platform::Linux));
+                            if let Some(summary) = choice.summary {
+                                row.on_hover_text(summary);
+                            }
                         }
-                    }
-                });
+                    });
+            };
+            match spec.custom {
+                None => list(ui, value),
+                // A field after the list for a value that is not in it.
+                Some(custom) => {
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let listed = spec.choices.iter().any(|c| c.value == *value);
+                            let shown = if listed { "" } else { value.as_str() };
+                            if let Some(typed) = custom_field(ui, spec.key, custom, shown).0 {
+                                *value = if typed.is_empty() { spec.default.to_string() } else { typed };
+                            }
+                            list(ui, value);
+                        });
+                    });
+                }
+            }
         }
         Type::Int | Type::Text => {
             ui.add(TextEdit::singleline(value).desired_width(f32::INFINITY));
         }
     }
     ui.end_row();
+}
+
+/// A field for a value a list doesn't have, `shown` until it is typed in:
+/// the text when it changes, and its response. What is being typed is held
+/// apart from the value until the field loses the focus, since a prefix of it
+/// may be one of the listed values, for which the field is otherwise empty.
+/// The value is not checked here.
+pub fn custom_field(ui: &mut Ui, key: &str, custom: Custom, shown: &str) -> (Option<String>, Response) {
+    let id = ui.make_persistent_id(("custom", key));
+    let mut text = ui
+        .data(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| shown.to_string());
+    let (min, max) = custom.range();
+    let (hint, about) = match custom {
+        Custom::Size { .. } => ("custom", format!("WIDTHxHEIGHT, each {min} to {max}")),
+        Custom::Percent { .. } => ("custom", format!("Percent, {min} to {max}")),
+    };
+    let field = ui
+        .add(TextEdit::singleline(&mut text).id(id.with("field")).hint_text(hint).desired_width(88.0))
+        .on_hover_text(about);
+    let typed = field.changed().then(|| text.trim().to_string());
+    ui.data_mut(|d| {
+        if field.has_focus() {
+            d.insert_temp(id, text);
+        } else {
+            d.remove::<String>(id);
+        }
+    });
+    (typed, field)
 }
 
 #[cfg(test)]

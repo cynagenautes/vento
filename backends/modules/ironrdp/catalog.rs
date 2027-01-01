@@ -10,7 +10,7 @@
 
 use crate::catalog::About;
 use crate::options::{
-    Scope, Spec, Choice, VIEW_ONLY, DESKTOP_SIZES, MONITOR_COUNTS, choice, choices, bool,
+    Scope, Spec, Choice, VIEW_ONLY, CUSTOM_DESKTOP_SIZE, DESKTOP_SIZES, MONITOR_COUNTS, choice, choices, bool, or_custom,
 };
 use crate::trust::Pinning;
 
@@ -76,14 +76,17 @@ pub static OPTIONS: &[Spec] = &[
             choice("off", "Never"),
         ],
     ),
-    choices(
-        "DesktopSize",
-        "Desktop size",
-        Some("Preferred screen resolution."),
-        "1920x1200",
-        Scope::Connection,
-        false,
-        DESKTOP_SIZES,
+    or_custom(
+        choices(
+            "DesktopSize",
+            "Desktop size",
+            Some("Preferred screen resolution."),
+            "1920x1200",
+            Scope::Connection,
+            false,
+            DESKTOP_SIZES,
+        ),
+        CUSTOM_DESKTOP_SIZE,
     ),
     choices(
         "Monitors",

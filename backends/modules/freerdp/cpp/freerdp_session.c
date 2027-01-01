@@ -745,6 +745,14 @@ static UINT onGfxResetGraphics(RdpgfxClientContext *context,
     return s->gdiResetGraphics ? s->gdiResetGraphics(context, reset) : CHANNEL_RC_OK;
 }
 
+/* The device scale factor to send with a desktop scale factor of `scale`. The
+   protocol allows 100 to 500 for the desktop's and exactly 100, 140 or 180 for
+   the device's, and a server ignores both when either is anything else, so
+   this is the largest allowed one that is not over `scale`. */
+static UINT32 deviceScale(int scale) {
+    return scale >= 180 ? 180 : scale >= 140 ? 140 : 100;
+}
+
 /* Converts `n` screens (x, y, width, height each) into a display-control
    layout in `out`, and the desktop that layout produces into `asked`. The
    protocol's rules: the first screen is the primary and is at the origin, so
@@ -794,7 +802,7 @@ static int buildLayout(const int32_t *rects, int n, int scale, DISPLAY_CONTROL_M
         /* The connection's scale, not 100: a layout restates everything, so
            the default would undo the scale the session was opened with. */
         m->DesktopScaleFactor = (UINT32) scale;
-        m->DeviceScaleFactor = (UINT32) scale;
+        m->DeviceScaleFactor = deviceScale(scale);
         asked[4 * i + 0] = x[i] - left;
         asked[4 * i + 1] = y[i] - top;
         asked[4 * i + 2] = w[i];
@@ -2124,14 +2132,11 @@ static void applySettings(Session *s, rdpSettings *settings) {
     freerdp_settings_set_bool(settings, FreeRDP_AudioPlayback, soundHere);
     freerdp_settings_set_bool(settings, FreeRDP_RemoteConsoleAudio, soundThere);
 
-    /* The scale the far end draws its interface at. The protocol allows
-       100–500 for the desktop factor and exactly 100, 140 or 180 for the
-       device factor, and a value outside either range makes a server ignore
-       both, so one option sets both to the same three values. These are the
-       values in the client core data, which Windows reads and ignores; the
-       ones it uses are in the monitor block below. */
+    /* The scale the far end draws its interface at. These are the values in
+       the client core data, which Windows reads and ignores; the ones it uses
+       are in the monitor block below. */
     freerdp_settings_set_uint32(settings, FreeRDP_DesktopScaleFactor, (UINT32) s->scale);
-    freerdp_settings_set_uint32(settings, FreeRDP_DeviceScaleFactor, (UINT32) s->scale);
+    freerdp_settings_set_uint32(settings, FreeRDP_DeviceScaleFactor, deviceScale(s->scale));
 
     /* How much of the link the remote machine may spend on visual effects.
        The flags are a hint it may ignore, and it decides some of the rest
@@ -2200,7 +2205,7 @@ static void applySettings(Session *s, rdpSettings *settings) {
                 m->attributes.physicalHeight = 0;
                 m->attributes.orientation = 0;
                 m->attributes.desktopScaleFactor = (UINT32) s->scale;
-                m->attributes.deviceScaleFactor = (UINT32) s->scale;
+                m->attributes.deviceScaleFactor = deviceScale(s->scale);
             }
         }
         /* The connection's layout is the first requested layout, used until
@@ -2445,7 +2450,7 @@ vento_session *vento_freerdp_create(const vento_freerdp_config *cfg, const vento
     s->compression = cfg->compression;
     /* A server ignores a scale outside the protocol's range, so an invalid
        value becomes 100. */
-    s->scale = cfg->scale == 140 || cfg->scale == 180 ? cfg->scale : 100;
+    s->scale = cfg->scale >= 100 && cfg->scale <= 500 ? cfg->scale : 100;
     s->width = cfg->width;
     s->height = cfg->height;
     s->monitors = cfg->monitors;

@@ -5,7 +5,9 @@
     "switch that is off too. 'values' is every option's value going in, 'settled' what",
     "they are after, and 'changed' the keys that moved, in the options' order. The specs",
     "are written out here rather than taken from a backend's list, so that the rule is",
-    "tested apart from what any one backend happens to offer."
+    "tested apart from what any one backend happens to offer.",
+    "custom: which typed values a choice takes besides its choices, for each kind and",
+    "range."
   ],
   "specs": [
     { "key": "Encoding", "type": "choice", "default": "tight", "choices": [
@@ -41,5 +43,15 @@
     { "values": { "Encoding": "nonsense", "Codec": "hevc", "H264": "false", "Hardware": "yes" },
       "settled": { "Encoding": "nonsense", "Codec": "vp9", "H264": "false", "Hardware": "yes" },
       "changed": ["Codec"] }
+  ],
+  "custom": [
+    { "kind": "size", "min": 200, "max": 8192,
+      "accepts": ["2544x1744", "200x200", "8192x8192", "1367x769"],
+      "refuses": ["", "x", "2544", "2544x", "x1744", "2544x1744x1", "199x200", "200x8193",
+        "02544x1744", "+2544x1744", "-2544x1744", "2544 x 1744", "2544X1744", "2544×1744",
+        "99999999999x1744", "２５４４x1744", "remote"] },
+    { "kind": "percent", "min": 100, "max": 500,
+      "accepts": ["100", "137", "500"],
+      "refuses": ["", "99", "501", "0137", "+137", "137%", "137.5", " 137", "99999999999", "１３７"] }
   ]
 }

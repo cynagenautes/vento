@@ -9,9 +9,12 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.CompoundButton;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
@@ -28,6 +31,7 @@ import net.pgaskin.remotedesktop.backend.BackendOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -283,11 +287,110 @@ final class PanelOptions {
                 menu.getMenu().findItem(i).setChecked(true);
             }
         }
+        if (o.custom() != null) {
+            final MenuItem item = menu.getMenu().add(Menu.NONE, choices.size(), choices.size(),
+                    R.string.option_custom);
+            item.setCheckable(true);
+            item.setChecked(o.choices().stream().noneMatch(c -> c.value().equals(current))
+                    && o.custom().accepts(current));
+        }
         menu.setOnMenuItemClickListener(item -> {
-            set(o, choices.get(item.getItemId()).value());
+            if (item.getItemId() == choices.size()) {
+                custom(anchor, o);
+            } else {
+                set(o, choices.get(item.getItemId()).value());
+            }
             return true;
         });
         menu.show();
+    }
+
+    /**
+     * Asks for a value that is not one of the choices: a number per part of it,
+     * starting from the current value where that has the same form.
+     *
+     * <p>Separate number fields rather than the value as it is stored, since a
+     * number keyboard has no {@code x} to type between two of them. OK stays
+     * disabled until the value is one the option takes, with the range under
+     * each field.
+     *
+     * <p>Dismissed with its row, as {@link #described} is.
+     */
+    private void custom(View anchor, BackendOption o) {
+        final Context ctx = anchor.getContext();
+        final BackendOption.Custom custom = o.custom();
+        final boolean size = custom.kind() == BackendOption.Custom.Kind.SIZE;
+        final int[] labels = size
+                ? new int[]{R.string.option_custom_width, R.string.option_custom_height}
+                : new int[]{R.string.option_custom_percent};
+        final String current = value(o);
+        final String[] parts = custom.accepts(current) ? current.split("x") : null;
+
+        final LinearLayout body = new LinearLayout(ctx);
+        final int pad = Dialogs.padding(ctx);
+        final int gap = Dialogs.dp(ctx, 8);
+        body.setPadding(pad, gap, pad, 0);
+        final LayoutInflater inf = LayoutInflater.from(ctx);
+        final List<TextInputEditText> boxes = new ArrayList<>();
+        for (int i = 0; i < labels.length; i++) {
+            final TextInputLayout field = (TextInputLayout)
+                    inf.inflate(R.layout.item_option_text, body, false);
+            // Both fields come from one layout, so they have one id, and a
+            // dialog restoring its state by id would give both the same text.
+            field.setSaveEnabled(false);
+            field.setHint(ctx.getString(labels[i]));
+            field.setHelperText(ctx.getString(R.string.option_custom_range,
+                    custom.min(), custom.max()));
+            final TextInputEditText box = field.findViewById(R.id.value);
+            box.setSaveEnabled(false);
+            box.setInputType(InputType.TYPE_CLASS_NUMBER);
+            if (parts != null) {
+                box.setText(parts[i]);
+            }
+            final LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            at.setMarginStart(i == 0 ? 0 : gap);
+            body.addView(field, at);
+            boxes.add(box);
+        }
+        final Supplier<String> typed = () -> boxes.stream()
+                .map(b -> String.valueOf(b.getText())).collect(Collectors.joining("x"));
+
+        final AlertDialog dialog = Dialogs.builder(ctx)
+                .setTitle(o.label())
+                .setView(body)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, w) -> set(o, typed.get()))
+                .create();
+        dismissWith(anchor, dialog);
+        dialog.getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.show();
+        final Runnable check = () -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setEnabled(custom.accepts(typed.get()));
+        for (TextInputEditText b : boxes) {
+            b.addTextChangedListener(new Watcher(check));
+        }
+        check.run();
+        final TextInputEditText first = boxes.get(0);
+        first.requestFocus();
+        first.selectAll();
+    }
+
+    /** Dismisses a dialog a row opened when the row is detached. */
+    private static void dismissWith(View anchor, AlertDialog dialog) {
+        final View.OnAttachStateChangeListener gone = new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                dialog.dismiss();
+            }
+        };
+        anchor.addOnAttachStateChangeListener(gone);
+        dialog.setOnDismissListener(d -> anchor.removeOnAttachStateChangeListener(gone));
     }
 
     /**
@@ -327,18 +430,7 @@ final class PanelOptions {
             });
             items.addView(row);
         }
-        final View.OnAttachStateChangeListener gone = new View.OnAttachStateChangeListener() {
-            @Override
-            public void onViewAttachedToWindow(View v) {
-            }
-
-            @Override
-            public void onViewDetachedFromWindow(View v) {
-                dialog.dismiss();
-            }
-        };
-        anchor.addOnAttachStateChangeListener(gone);
-        dialog.setOnDismissListener(d -> anchor.removeOnAttachStateChangeListener(gone));
+        dismissWith(anchor, dialog);
         dialog.show();
     }
 

@@ -4,6 +4,8 @@
 package net.pgaskin.remotedesktop.backend;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -14,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -22,8 +25,8 @@ import java.util.Map;
  * for a rule both sides keep, so that the two copies cannot drift apart
  * without one of these failing.
  *
- * <p>One rule is left with a Java copy: {@link BackendOption#settle}, which the
- * option screens run as the user edits. The credentials and known-hosts cases
+ * <p>Two rules are left with a Java copy: {@link BackendOption#settle} and
+ * {@link BackendOption.Custom}, which the option screens use as the user edits. The credentials and known-hosts cases
  * are only on the Rust side, written in {@code vectors.rs}, since those rules
  * exist only there.
  */
@@ -87,6 +90,22 @@ public class VectorsTest {
                     (o, v) -> values.put(o.key(), v));
             assertEquals(c.toString(), c.get("changed"), changed);
             assertEquals(c.toString(), strings(c, "settled"), values);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void customValuesAgreeWithTheVectors() throws IOException {
+        for (Map<String, Object> c : cases(vectors("options.json"), "custom")) {
+            final BackendOption.Custom custom = new BackendOption.Custom(
+                    BackendOption.Custom.Kind.valueOf(str(c, "kind").toUpperCase(Locale.ROOT)),
+                    ((Number) c.get("min")).intValue(), ((Number) c.get("max")).intValue());
+            for (String value : (List<String>) c.get("accepts")) {
+                assertTrue(value + " in " + c, custom.accepts(value));
+            }
+            for (String value : (List<String>) c.get("refuses")) {
+                assertFalse(value + " in " + c, custom.accepts(value));
+            }
         }
     }
 }

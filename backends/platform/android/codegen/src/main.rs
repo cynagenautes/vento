@@ -143,6 +143,16 @@ fn java_scope(scope: Scope) -> &'static str {
     }
 }
 
+/// A [`Custom`]'s kind in Java, and its range.
+fn custom_parts(custom: Custom) -> (&'static str, u32, u32) {
+    let (min, max) = custom.range();
+    let kind = match custom {
+        Custom::Size { .. } => "SIZE",
+        Custom::Percent { .. } => "PERCENT",
+    };
+    (kind, min, max)
+}
+
 fn java_option(spec: &Spec) -> String {
     let mut out = String::new();
     let _ = write!(
@@ -169,6 +179,13 @@ fn java_option(spec: &Spec) -> String {
             );
         }
     }
+    let custom = spec.custom.map_or_else(
+        || "null".to_string(),
+        |custom| {
+            let (kind, min, max) = custom_parts(custom);
+            format!("new Custom(Custom.Kind.{kind}, {min}, {max})")
+        },
+    );
     let gate = match spec.gate {
         None => "null".to_string(),
         Some(gate) => format!(
@@ -179,7 +196,8 @@ fn java_option(spec: &Spec) -> String {
     };
     let _ = write!(
         out,
-        "\n                    {}, {}, {}, {})",
+        "\n                    {}, {}, {}, {}, {})",
+        custom,
         java_string(spec.default),
         java_scope(spec.scope),
         spec.live,
@@ -201,6 +219,7 @@ fn java_catalog(about: &About, package: &str, class: &str) -> String {
          \n\
          import net.pgaskin.remotedesktop.backend.BackendOption;\n\
          import net.pgaskin.remotedesktop.backend.BackendOption.Choice;\n\
+         import net.pgaskin.remotedesktop.backend.BackendOption.Custom;\n\
          import net.pgaskin.remotedesktop.backend.BackendOption.Gate;\n\
          import net.pgaskin.remotedesktop.backend.BackendOption.Scope;\n\
          import net.pgaskin.remotedesktop.backend.BackendOption.Type;\n\
@@ -336,14 +355,22 @@ fn json() -> String {
                         )
                     },
                 );
+                let custom = s.custom.map_or_else(
+                    || "null".to_string(),
+                    |custom| {
+                        let (kind, min, max) = custom_parts(custom);
+                        format!("{{\"kind\": {}, \"min\": {min}, \"max\": {max}}}", json_string(kind))
+                    },
+                );
                 format!(
-                    "    {{\"key\": {}, \"label\": {}, \"summary\": {}, \"type\": {}, \"choices\": [{}], \
+                    "    {{\"key\": {}, \"label\": {}, \"summary\": {}, \"type\": {}, \"choices\": [{}], \"custom\": {}, \
                      \"default\": {}, \"scope\": {}, \"live\": {}, \"gate\": {}}}",
                     json_string(s.key),
                     json_string(s.label),
                     json_nullable(s.summary_on(Platform::Android)),
                     json_string(java_type(s.ty).trim_start_matches("Type.")),
                     choices.join(", "),
+                    custom,
                     json_string(s.default),
                     json_string(java_scope(s.scope).trim_start_matches("Scope.")),
                     s.live,

@@ -6,8 +6,8 @@
 //! clients apply those rules from this crate and only these tests use them.
 //! The options cases are in `options.json` beside this file, which the Java
 //! tests in `backends/platform/android/javatest` also read, for the only
-//! rule with a Java copy (`BackendOption.settle`, which the option screens
-//! run during editing), so that the two copies cannot drift apart without a
+//! rules with a Java copy (`BackendOption.settle` and `BackendOption.Custom`,
+//! which the option screens use during editing), so that the two copies cannot drift apart without a
 //! test failing.
 
 use serde_json::Value;
@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use api::Credentials;
 use api::credentials::{fill_user, rdp_identity, split_domain};
 use api::events::Identity;
-use api::options::{Choice, Options, Scope, Spec, Type};
+use api::options::{Choice, Custom, Options, Scope, Spec, Type};
 use api::trust::{self, Verdict};
 
 // How a credentials prompt's answer is read, for every client. A name is
@@ -262,6 +262,7 @@ fn spec(value: &Value) -> Spec {
             other => panic!("type {other}"),
         },
         choices: Box::leak(choices.into_boxed_slice()),
+        custom: None,
         default: leak(str(value, "default")),
         scope: Scope::Connection,
         live: false,
@@ -284,6 +285,26 @@ fn settle_agrees_with_the_vectors() {
         assert_eq!(changed, want, "{case}");
         for (key, value) in case["settled"].as_object().unwrap() {
             assert_eq!(options.get(key), value.as_str().unwrap(), "{key} in {case}");
+        }
+    }
+}
+
+#[test]
+fn custom_values_agree_with_the_vectors() {
+    let file = vectors("options.json");
+    for case in cases(&file, "custom") {
+        let bound = |key: &str| case[key].as_u64().unwrap_or_else(|| panic!("{key} in {case}")) as u32;
+        let (min, max) = (bound("min"), bound("max"));
+        let custom = match str(case, "kind") {
+            "size" => Custom::Size { min, max },
+            "percent" => Custom::Percent { min, max },
+            other => panic!("kind {other}"),
+        };
+        for value in case["accepts"].as_array().unwrap() {
+            assert!(custom.accepts(value.as_str().unwrap()), "{value} in {case}");
+        }
+        for value in case["refuses"].as_array().unwrap() {
+            assert!(!custom.accepts(value.as_str().unwrap()), "{value} in {case}");
         }
     }
 }

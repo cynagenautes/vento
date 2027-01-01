@@ -65,6 +65,11 @@
     <string name="editor_option_default">App default: %1$s</string>
     <string name="editor_option_on">On</string>
     <string name="editor_option_off">Off</string>
+    <string name="option_custom">Custom…</string>
+    <string name="option_custom_width">Width</string>
+    <string name="option_custom_height">Height</string>
+    <string name="option_custom_percent">Percent</string>
+    <string name="option_custom_range">%1$d to %2$d</string>
     <string name="editor_home_screen">Add to home screen</string>
     <string name="editor_home_screen_failed">The default launcher does not support shortcuts.</string>
     <string name="editor_save">Save</string>

@@ -573,7 +573,7 @@ final class ConnectionEditorPanel {
             }
         }
         return new BackendOption(o.key(), o.label(), o.summary(), BackendOption.Type.CHOICE,
-                List.copyOf(choices), "", o.scope(), o.live(), o.gate());
+                List.copyOf(choices), o.custom(), "", o.scope(), o.live(), o.gate());
     }
 
     /**

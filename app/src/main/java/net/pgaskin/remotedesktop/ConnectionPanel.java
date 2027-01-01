@@ -533,7 +533,9 @@ final class ConnectionPanel {
         final BackendOption option = BackendOption.choice("", // no backend owns this one
                 activity.getString(R.string.panel_desktop_size), null,
                 "", BackendOption.Scope.CONNECTION, true,
-                choices.toArray(new BackendOption.Choice[0]));
+                choices.toArray(new BackendOption.Choice[0]))
+                // The RDP backends' range, which every protocol here can carry.
+                .orCustom(new BackendOption.Custom(BackendOption.Custom.Kind.SIZE, 200, 8192));
         // Through the session each time rather than through a captured
         // backend: a reconnection from the footer creates a new one, and this
         // row outlives it.
@@ -558,7 +560,8 @@ final class ConnectionPanel {
     /**
      * The choices: this phone's window first, since fitting it is the main
      * use; then the desktop's current size, so the current state has its own
-     * entry; then common sizes, matching the RDP backends' list.
+     * entry; then common sizes, matching the RDP backends' list. Any other can be
+     * typed.
      */
     private List<BackendOption.Choice> sizeChoices() {
         final List<BackendOption.Choice> choices = new ArrayList<>();

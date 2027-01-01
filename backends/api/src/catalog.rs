@@ -105,7 +105,7 @@ pub(crate) const FIXTURE: About = About {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::options::Options;
+    use crate::options::{Options, Scope, Type};
 
     #[test]
     fn every_backend_has_a_distinct_id_and_place_and_defaults_that_pass_its_own_checks() {
@@ -119,6 +119,13 @@ mod tests {
                 assert!(spec.check(options.get(spec.key)).is_ok(), "{}/{}", about.id, spec.key);
                 // Nothing in any list has a default that needs a switch.
                 assert!(spec.stranded(spec.default, |_| false).is_none(), "{}/{}", about.id, spec.key);
+                // Only offered where the phone has a place to type it
+                // (`options::or_custom`).
+                if spec.custom.is_some() {
+                    assert_eq!(spec.ty, Type::Choice, "{}/{}", about.id, spec.key);
+                    assert_eq!(spec.scope, Scope::Connection, "{}/{}", about.id, spec.key);
+                    assert!(spec.choices.iter().all(|c| c.summary.is_none()), "{}/{}", about.id, spec.key);
+                }
             }
         }
     }

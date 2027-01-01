@@ -25,6 +25,7 @@
 //! call that uses it.
 
 use crate::kind::Platform;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Which control to offer.
@@ -75,6 +76,60 @@ impl Choice {
     }
 }
 
+/// What a `Choice` takes besides its choices: a value the user types, in a
+/// form a client can ask for and label without knowing what it is for.
+/// `BackendOption.Custom` in Java keeps the same rule, and the two are held to
+/// the same cases by `backends/api/tests/options.json`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Custom {
+    /// `WIDTHxHEIGHT`, each side from `min` to `max`.
+    Size { min: u32, max: u32 },
+    /// A whole percentage from `min` to `max`, without the sign.
+    Percent { min: u32, max: u32 },
+}
+
+impl Custom {
+    /// Whether `value` is one of these, exactly as it is stored: digits only,
+    /// so no sign, space or leading zero.
+    pub fn accepts(&self, value: &str) -> bool {
+        match *self {
+            Custom::Size { min, max } => value
+                .split_once('x')
+                .is_some_and(|(w, h)| number(w, min, max) && number(h, min, max)),
+            Custom::Percent { min, max } => number(value, min, max),
+        }
+    }
+
+    /// An accepted value as the choices beside it are labelled.
+    fn label(&self, value: &str) -> String {
+        match self {
+            Custom::Size { .. } => value.replace('x', " × "),
+            Custom::Percent { .. } => format!("{value}%"),
+        }
+    }
+
+    /// The form of the value, for a message or the command line's help.
+    pub fn form(&self) -> &'static str {
+        match self {
+            Custom::Size { .. } => "WIDTHxHEIGHT",
+            Custom::Percent { .. } => "PERCENT",
+        }
+    }
+
+    /// The smallest and largest number the value may hold.
+    pub fn range(&self) -> (u32, u32) {
+        match *self {
+            Custom::Size { min, max } | Custom::Percent { min, max } => (min, max),
+        }
+    }
+}
+
+fn number(text: &str, min: u32, max: u32) -> bool {
+    !text.starts_with('0')
+        && text.bytes().all(|b| b.is_ascii_digit())
+        && text.parse().is_ok_and(|n: u32| (min..=max).contains(&n))
+}
+
 /// The values another option must have for this one to be offered at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gate {
@@ -104,6 +159,9 @@ pub struct Spec {
     pub ty: Type,
     /// For `Choice`, in display order; empty otherwise.
     pub choices: &'static [Choice],
+    /// For `Choice`, what it takes besides `choices`, or `None` where those
+    /// are all there is.
+    pub custom: Option<Custom>,
     /// What the backend does when nothing is set.
     pub default: &'static str,
     pub scope: Scope,
@@ -125,14 +183,16 @@ impl Spec {
     }
 
     /// For a `Choice`: the label for `value` (a `&'static str` from the
-    /// list) in the client showing it, or the value itself when it is not
-    /// one of the choices.
-    pub fn label_for<'a>(&self, value: &'a str, platform: Platform) -> &'a str {
-        self.choices
-            .iter()
-            .find(|c| c.value == value)
-            .map(|c| c.label_on(platform))
-            .unwrap_or(value)
+    /// list) in the client showing it, a [`Custom`] value labelled like one,
+    /// or the value itself when it is neither.
+    pub fn label_for<'a>(&self, value: &'a str, platform: Platform) -> Cow<'a, str> {
+        if let Some(choice) = self.choices.iter().find(|c| c.value == value) {
+            return choice.label_on(platform).into();
+        }
+        match self.custom {
+            Some(custom) if custom.accepts(value) => custom.label(value).into(),
+            _ => value.into(),
+        }
     }
 
     /// Whether this option accepts `value`, with an error message when not.
@@ -147,12 +207,16 @@ impl Spec {
                 .map(|_| ())
                 .map_err(|_| format!("{}: a whole number, not {value:?}", self.key)),
             Type::Choice => {
-                if self.choices.iter().any(|c| c.value == value) {
+                if self.choices.iter().any(|c| c.value == value) || self.custom.is_some_and(|c| c.accepts(value)) {
                     Ok(())
                 } else {
                     let values: Vec<&str> = self.choices.iter().map(|c| c.value).collect();
+                    let custom = self.custom.map_or_else(String::new, |c| {
+                        let (min, max) = c.range();
+                        format!(" or {} ({min} to {max})", c.form())
+                    });
                     Err(format!(
-                        "{}: one of {}, not {value:?}",
+                        "{}: one of {}{custom}, not {value:?}",
                         self.key,
                         values.join(", ")
                     ))
@@ -242,6 +306,7 @@ pub(crate) const fn spec(
         desktop_summary: None,
         ty,
         choices,
+        custom: None,
         default,
         scope,
         live,
@@ -302,6 +367,17 @@ pub(crate) const fn choices(
     choices: &'static [Choice],
 ) -> Spec {
     spec(key, label, summary, Type::Choice, choices, default, scope, live)
+}
+
+/// The same choice, taking a typed value as well. For options of the
+/// connection's whose choices have no summaries: the phone's editor offers the
+/// typed value in the menu such a choice opens (`PanelOptions`), and its
+/// backend settings screen does not offer it at all.
+pub(crate) const fn or_custom(spec: Spec, custom: Custom) -> Spec {
+    Spec {
+        custom: Some(custom),
+        ..spec
+    }
 }
 
 /// The same option, set only on a command line ([`Spec::command_line_only`]).
@@ -377,6 +453,9 @@ pub(crate) const DESKTOP_SIZES: &[Choice] = &[
     choice("1280x800", "1280 × 800"),
     choice("2560x1440", "2560 × 1440"),
 ];
+
+/// The size of one monitor in RDP's monitor layout, [MS-RDPEDISP] 2.2.2.2.1.
+pub(crate) const CUSTOM_DESKTOP_SIZE: Custom = Custom::Size { min: 200, max: 8192 };
 
 pub(crate) const MONITOR_COUNTS: &[Choice] = &[
     choice("1", "One"),
@@ -554,6 +633,25 @@ mod tests {
         assert!(keep.check("soon").is_err());
         assert!(find(FIXTURE, "Quality").unwrap_err().contains("the options are Encoding, Sound"));
         assert!(find(FIXTURE, "Server").unwrap().check("anything").is_ok());
+    }
+
+    #[test]
+    fn a_custom_value_is_checked_and_labelled() {
+        let size = or_custom(
+            choices("Size", "Size", None, "remote", Scope::Connection, false, DESKTOP_SIZES),
+            CUSTOM_DESKTOP_SIZE,
+        );
+        assert!(size.check("remote").is_ok());
+        assert!(size.check("2544x1744").is_ok());
+        assert_eq!(
+            size.check("2544x17440").unwrap_err(),
+            "Size: one of remote, device, 1920x1200, 1920x1080, 1600x1000, 1366x768, 1280x800, 2560x1440 \
+             or WIDTHxHEIGHT (200 to 8192), not \"2544x17440\""
+        );
+        assert_eq!(size.label_for("remote", Platform::Linux), "Do not change");
+        assert_eq!(size.label_for("2544x1744", Platform::Linux), "2544 × 1744");
+        assert_eq!(size.label_for("2544x", Platform::Linux), "2544x");
+        assert!(find(FIXTURE, "Encoding").unwrap().check("2544x1744").is_err());
     }
 
     #[test]

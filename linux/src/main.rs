@@ -197,6 +197,7 @@ mod host {
                                 .choices
                                 .iter()
                                 .map(|c| if c.value.is_empty() { "\"\"".to_string() } else { c.value.to_string() })
+                                .chain(spec.custom.map(|c| c.form().to_string()))
                                 .collect(),
                             Type::Int | Type::Text => Vec::new(),
                         };

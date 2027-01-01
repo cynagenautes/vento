@@ -389,7 +389,12 @@ static void testBuildLayout(void) {
     CHECK(out[0].Width == 200 && out[0].Height == 300 && out[0].Left == 0 && out[0].Top == 0);
     CHECK(out[0].Flags == DISPLAY_CONTROL_MONITOR_PRIMARY && out[1].Flags == 0);
     CHECK(out[1].Width == 8192 && out[1].Height == 200 && out[1].Left == 200);
-    CHECK(out[0].DesktopScaleFactor == 150 && out[1].DeviceScaleFactor == 150);
+    /* The desktop's factor is the one asked for, the device's the nearest
+       allowed one below it. */
+    CHECK(out[0].DesktopScaleFactor == 150 && out[1].DesktopScaleFactor == 150);
+    CHECK(out[0].DeviceScaleFactor == 140 && out[1].DeviceScaleFactor == 140);
+    CHECK(deviceScale(100) == 100 && deviceScale(139) == 100 && deviceScale(140) == 140);
+    CHECK(deviceScale(179) == 140 && deviceScale(180) == 180 && deviceScale(500) == 180);
     CHECK(asked[4] == 200 && asked[6] == 8192);
 
     /* The primary is the origin, even with a screen to its left. */
