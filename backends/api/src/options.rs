@@ -446,6 +446,7 @@ pub(crate) const COMPRESSION_LEVELS: &[Choice] = &[
 pub(crate) const DESKTOP_SIZES: &[Choice] = &[
     choice("remote", "Do not change"),
     choice("device", "Match local device"),
+    choice("device-clear", "Match local device (avoid rounded corners)"),
     choice("1920x1200", "1920 × 1200"),
     choice("1920x1080", "1920 × 1080"),
     choice("1600x1000", "1600 × 1000"),
@@ -645,7 +646,7 @@ mod tests {
         assert!(size.check("2544x1744").is_ok());
         assert_eq!(
             size.check("2544x17440").unwrap_err(),
-            "Size: one of remote, device, 1920x1200, 1920x1080, 1600x1000, 1366x768, 1280x800, 2560x1440 \
+            "Size: one of remote, device, device-clear, 1920x1200, 1920x1080, 1600x1000, 1366x768, 1280x800, 2560x1440 \
              or WIDTHxHEIGHT (200 to 8192), not \"2544x17440\""
         );
         assert_eq!(size.label_for("remote", Platform::Linux), "Do not change");

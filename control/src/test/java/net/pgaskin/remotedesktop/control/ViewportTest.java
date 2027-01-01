@@ -266,6 +266,126 @@ public class ViewportTest {
         assertEquals(VIEW_H / (float) FB_H, v.snapScale(0.26f), 1e-6);
     }
 
+    // ---- whole scales, and the shape of the window -------------------------
+
+    /** A window, and a desktop that is this much smaller than it. */
+    private static Viewport nearly(int viewW, int viewH, int lessW, int lessH) {
+        final Viewport u = new Viewport(DENSITY);
+        u.setViewSize(viewW, viewH);
+        u.setDesktopSize(viewW - lessW, viewH - lessH);
+        u.centreOn(u.desktopWidth() / 2f, u.desktopHeight() / 2f, u.snapScale(1.0f));
+        return u;
+    }
+
+    /**
+     * A desktop the size of the window less its status bar: fit-height is 3%
+     * above 1:1, and 1:1 used to snap to it, blurred and overflowing the width.
+     */
+    @Test
+    public void aDesktopABarShorterThanItsWindowIsShownAtOneToOne() {
+        final Viewport u = nearly(3392, 2400, 0, 74);
+        assertEquals(1.0f, u.getScale(), 1e-6);
+        u.centreOn(0, 0);
+        assertEquals("nothing to slide", 0f, u.originX(), 1e-3);
+        u.centreOn(3391, 2325);
+        assertEquals(0f, u.originX(), 1e-3);
+        assertEquals("and the ladder has it", 1.0f, u.zoomLadder()[0], 1e-6);
+    }
+
+    /** Smaller on both axes, where the fit scale itself is above 1:1. */
+    @Test
+    public void aDesktopALittleSmallerThanItsWindowIsNotEnlarged() {
+        final Viewport u = nearly(2400, 1080, 200, 80);
+        assertTrue(u.minScale() > 1.04f);
+        assertEquals(1.0f, u.getScale(), 1e-6);
+        assertEquals(1.0f, u.lowestScale(), 1e-6);
+        u.zoomIn();
+        assertEquals("fitting it is still a rung", u.minScale(), u.getScale(), 0.01f);
+        u.zoomOut();
+        assertEquals(1.0f, u.getScale(), 1e-6);
+    }
+
+    /** One much smaller is enlarged to fit, as it always was. */
+    @Test
+    public void aDesktopMuchSmallerThanItsWindowIsStillFitted() {
+        final Viewport u = nearly(1000, 800, 600, 480); // 400x320, 2.5 times over
+        assertEquals(2.5f, u.lowestScale(), 1e-6);
+        assertEquals(2.5f, u.getScale(), 1e-6);
+    }
+
+    /** One slightly larger starts at 1:1, and zooming out still shows all of it. */
+    @Test
+    public void aDesktopALittleLargerThanItsWindowCanStillBeFitted() {
+        final Viewport u = nearly(3392, 2400, -60, -20);
+        assertEquals(1.0f, u.getScale(), 1e-6);
+        u.zoomToFit();
+        assertEquals(u.minScale(), u.getScale(), 1e-6);
+        assertTrue(u.getScale() < 1.0f);
+    }
+
+    /** Clear of the corners on the sides is clear of them altogether. */
+    @Test
+    public void aDesktopThatCanAllBeSeenDoesNotSlide() {
+        final Viewport u = nearly(3392, 2400, 200, 74);
+        u.setEdges(new int[]{0, 74, 0, 0}, new int[]{100, 100, 100, 100});
+        u.setPanMargins(100, 100, 100, 100);
+        for (float f : new float[]{0, 0.5f, 1}) {
+            u.centreOn(u.desktopWidth() * f, u.desktopHeight() * f);
+            assertEquals(100f, u.originX(), 1e-3);
+            assertEquals("under the bar, not behind it", 74f, u.originY(), 1e-3);
+        }
+    }
+
+    /** One that reaches the corners may still be slid out from under them. */
+    @Test
+    public void aDesktopUnderTheCornersKeepsItsPanMargins() {
+        final Viewport u = nearly(3392, 2400, 0, 74);
+        u.setEdges(new int[]{0, 74, 0, 0}, new int[]{100, 100, 100, 100});
+        u.setPanMargins(100, 100, 100, 100);
+        u.centreOn(0, 0);
+        assertEquals(100f, u.originX(), 1e-3);
+        u.centreOn(3391, 2325);
+        assertEquals(-100f, u.originX(), 1e-3);
+    }
+
+    /** A cutout on one side: beside it, rather than half behind it. */
+    @Test
+    public void aDesktopRestsClearOfACutoutOnOneSide() {
+        final Viewport u = nearly(2400, 1080, 90, 0);
+        assertEquals("centred, while nothing says otherwise", 45f, u.originX(), 1e-3);
+        u.setEdges(new int[]{90, 0, 0, 0}, new int[]{0, 0, 0, 0});
+        assertEquals(90f, u.originX(), 1e-3);
+    }
+
+    /** A keyboard takes the height, and only the height starts to follow. */
+    @Test
+    public void anInsetUnpinsOnlyItsOwnAxis() {
+        final Viewport u = nearly(3392, 2400, 200, 74);
+        u.setEdges(new int[]{0, 74, 0, 0}, new int[]{100, 100, 100, 100});
+        u.setInsets(0, 0, 0, 900);
+        u.centreOn(0, 0);
+        assertEquals(100f, u.originX(), 1e-3);
+        final float top = u.originY();
+        u.centreOn(3191, 2325);
+        assertEquals(100f, u.originX(), 1e-3);
+        assertEquals(1500f - 2326f, u.originY(), 1e-3);
+        assertTrue(top > u.originY());
+        u.setInsets(0, 0, 0, 0);
+        u.centreOn(3191, 2325);
+        assertEquals(74f, u.originY(), 1e-3);
+    }
+
+    /** Zoomed in, it follows the cursor as it always did. */
+    @Test
+    public void zoomedInItFollowsTheCursor() {
+        final Viewport u = nearly(3392, 2400, 200, 74);
+        u.setEdges(new int[]{0, 74, 0, 0}, new int[]{100, 100, 100, 100});
+        u.centreOn(1596, 1163, 2.0f);
+        assertEquals(1696f, u.toScreenX(1596), 1e-3);
+        u.centreOn(0, 0, 2.0f);
+        assertEquals(0f, u.originX(), 1e-3);
+    }
+
     @Test
     public void snapScaleClampsToTheLimits() {
         assertEquals(v.maxScale(), v.snapScale(10f), 1e-6);

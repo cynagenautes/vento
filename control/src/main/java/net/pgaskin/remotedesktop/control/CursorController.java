@@ -196,7 +196,7 @@ public final class CursorController implements MouseSink {
             // The scale correction below, and nothing else: a window that grew
             // can leave the picture smaller than the space for it either way.
             viewport.centreOn(viewport.focusX(), viewport.focusY(),
-                    Math.max(viewport.getScale(), viewport.minScale()));
+                    Math.max(viewport.getScale(), viewport.lowestScale()));
             changed();
             return;
         }
@@ -205,8 +205,8 @@ public final class CursorController implements MouseSink {
         viewport.setInsets(left, top, right, bottom);
         // A window that grew can leave the picture smaller than the space for
         // it; nothing else here changes the scale.
-        if (viewport.getScale() < viewport.minScale()) {
-            viewport.centreOn(x, y, viewport.minScale());
+        if (viewport.getScale() < viewport.lowestScale()) {
+            viewport.centreOn(x, y, viewport.lowestScale());
         }
         final float nx = centredX ? viewport.toDesktopX(viewport.centreScreenX()) : x;
         final float ny = centredY ? viewport.toDesktopY(viewport.centreScreenY()) : y;

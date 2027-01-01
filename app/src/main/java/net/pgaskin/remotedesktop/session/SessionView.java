@@ -19,7 +19,6 @@ import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
@@ -29,6 +28,7 @@ import android.view.inputmethod.InputMethodManager;
 import net.pgaskin.remotedesktop.AppSettings;
 import net.pgaskin.remotedesktop.InputSettings;
 import net.pgaskin.remotedesktop.backend.Backend;
+import net.pgaskin.remotedesktop.backend.DesktopSizes;
 import net.pgaskin.remotedesktop.backend.Monitor;
 import net.pgaskin.remotedesktop.control.CursorController;
 import net.pgaskin.remotedesktop.control.Viewport;
@@ -187,17 +187,20 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     /**
      * How much of each edge of this window (left, top, right, bottom) is covered
      * by the system bars, the display cutout and the rounded corners. The pan
-     * margin is measured from this.
+     * margin is measured from this, and the two parts of it are the viewport's
+     * ({@link Viewport#setEdges}).
      *
      * <p>Not an inset: the desktop is still drawn there, edge to edge. It is how
      * far in from each edge the picture is unobstructed and clickable, and is
-     * only used when the pan margin setting is on.
+     * used for a desktop that fits inside it, which is put there, and for one
+     * that does not when the pan margin setting is on.
      *
      * <p>Starts at -1 ("not measured") rather than 0, so that a window whose
      * edges really are all 0 still differs from it, and the first insets are
      * applied.
      */
     private int[] windowEdges = {-1, -1, -1, -1};
+    private int[] windowBars = {0, 0, 0, 0}, windowCorners = {0, 0, 0, 0};
     /** The toolbar's box, handed back to the system: see {@link #applyGestureExclusion}. */
     private final android.graphics.Rect exclusion = new android.graphics.Rect();
     private final List<android.graphics.Rect> exclusions = new ArrayList<>(1);
@@ -649,8 +652,8 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     }
 
     /** @see WindowFollower */
-    public void setFollowWindow(boolean follow) {
-        follower.setEnabled(follow);
+    public void setFollowWindow(boolean follow, boolean clearOfCorners) {
+        follower.setEnabled(follow, clearOfCorners);
     }
 
     private Activity activity() {
@@ -911,9 +914,17 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
      */
     @Override
     public WindowInsets onApplyWindowInsets(WindowInsets insets) {
-        final int[] edges = windowEdges(insets);
-        boolean changed = !Arrays.equals(edges, windowEdges);
+        final int[] bars = DesktopSizes.bars(insets);
+        final int[] corners = DesktopSizes.corners(insets);
+        final int[] edges = new int[4];
+        for (int i = 0; i < 4; i++) {
+            edges[i] = Math.max(bars[i], corners[i]);
+        }
+        boolean changed = !Arrays.equals(edges, windowEdges)
+                || !Arrays.equals(bars, windowBars) || !Arrays.equals(corners, windowCorners);
         windowEdges = edges;
+        windowBars = bars;
+        windowCorners = corners;
         // Not short-circuiting: the IME is checked whatever the edges did.
         changed |= softInput.imeInsets(insets);
         if (changed) {
@@ -921,41 +932,6 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
             invalidate();
         }
         return super.onApplyWindowInsets(insets);
-    }
-
-    /**
-     * How much of each edge of this window is obstructed. The bars and the
-     * cutout are insets; the rounded corners are a radius per corner, and each
-     * side takes the larger of its two corners, since a picture that far in
-     * from the edge clears the arc at both ends.
-     *
-     * <p>Ignoring visibility, for the reason
-     * {@link WindowFollower#deviceSize} gives: a hidden bar comes back, and
-     * limits that changed every time sticky immersive showed one would move the
-     * picture with them.
-     */
-    private static int[] windowEdges(WindowInsets insets) {
-        final android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-        final int tl = cornerRadius(insets, RoundedCorner.POSITION_TOP_LEFT);
-        final int tr = cornerRadius(insets, RoundedCorner.POSITION_TOP_RIGHT);
-        final int br = cornerRadius(insets, RoundedCorner.POSITION_BOTTOM_RIGHT);
-        final int bl = cornerRadius(insets, RoundedCorner.POSITION_BOTTOM_LEFT);
-        return new int[]{
-                Math.max(bars.left, Math.max(tl, bl)),
-                Math.max(bars.top, Math.max(tl, tr)),
-                Math.max(bars.right, Math.max(tr, br)),
-                Math.max(bars.bottom, Math.max(bl, br)),
-        };
-    }
-
-    /**
-     * Zero for a corner this window does not have (a square display, or a
-     * split screen half that does not reach it).
-     */
-    private static int cornerRadius(WindowInsets insets, int position) {
-        final RoundedCorner corner = insets.getRoundedCorner(position);
-        return corner == null ? 0 : corner.getRadius();
     }
 
     // ---- MouseOverlay.Listener ---------------------------------------------
@@ -1060,6 +1036,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         // Nothing insets the left or the top, so those margins are the full
         // edge size. Set before the insets so that the re-clamp setInsets ends
         // with comes last; a margin that changed alone re-clamps by itself.
+        viewport.setEdges(windowBars, windowCorners);
         viewport.setPanMargins(panMargin(windowEdges[0], 0), panMargin(windowEdges[1], 0),
                 panMargin(windowEdges[2], right), panMargin(windowEdges[3], bottom));
         cursor.setInsets(0, 0, right, bottom);

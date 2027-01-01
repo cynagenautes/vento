@@ -4,10 +4,9 @@
 package net.pgaskin.remotedesktop.session;
 
 import android.app.Activity;
-import android.view.WindowInsets;
-import android.view.WindowMetrics;
 
 import net.pgaskin.remotedesktop.backend.Backend;
+import net.pgaskin.remotedesktop.backend.DesktopSizes;
 
 /**
  * Asks the far end for a desktop the size of this phone's window.
@@ -32,6 +31,7 @@ public final class WindowFollower {
     private final Backend backend;
 
     private boolean enabled;
+    private boolean clearOfCorners;
     /** The size last requested, so an unchanged window sends no request. */
     private int followedW, followedH;
     /** The window size at the previous tick: two equal ticks mean it has settled. */
@@ -48,9 +48,13 @@ public final class WindowFollower {
     /**
      * Set from the connection's option. Checked at the next tick rather than at
      * the next rotation, so turning it on takes effect immediately.
+     *
+     * @param clear whether the size leaves out the rounded corners, as the one
+     *              the connection started at did
      */
-    void setEnabled(boolean follow) {
+    void setEnabled(boolean follow, boolean clear) {
         enabled = follow;
+        clearOfCorners = clear;
     }
 
     /**
@@ -70,7 +74,7 @@ public final class WindowFollower {
         if (!enabled) {
             return;
         }
-        final int[] size = deviceSize(activity);
+        final int[] size = deviceSize(activity, clearOfCorners);
         if (size == null) {
             return;
         }
@@ -86,30 +90,27 @@ public final class WindowFollower {
     }
 
     /**
-     * This session's window size, minus the system bars and display cutout:
-     * the rectangle the desktop is drawn in, so a desktop of this size maps one
-     * pixel to one pixel at scale 1. Bars that are currently hidden are still
-     * subtracted: they come back, and a desktop a few pixels short is better
-     * than one that changes size for a swipe.
+     * This session's window size, minus the system bars and display cutout, and
+     * the rounded corners if asked ({@link DesktopSizes#of}): the rectangle the
+     * desktop is drawn in, so a desktop of this size maps one pixel to one pixel
+     * at scale 1.
      *
      * <p>Deliberately not the viewport's content rect, which shrinks for the
      * extension keyboard and the IME: those come and go several times a minute,
      * and resizing the desktop for each would make it unusable.
      *
-     * <p>Public because the connection panel offers the same size as a choice,
+     * <p>Public because the connection panel offers the same sizes as choices,
      * and the two must agree.
      */
-    public static int[] deviceSize(Activity activity) {
+    public static int[] deviceSize(Activity activity, boolean clearOfCorners) {
         if (activity == null) {
             return null;
         }
-        final WindowMetrics metrics = activity.getWindowManager().getCurrentWindowMetrics();
-        final android.graphics.Insets bars = metrics.getWindowInsets().getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-        final int w = metrics.getBounds().width() - bars.left - bars.right;
-        final int h = metrics.getBounds().height() - bars.top - bars.bottom;
+        final int[] size = DesktopSizes.of(
+                activity.getWindowManager().getCurrentWindowMetrics(), clearOfCorners);
         // A sanity check on the rectangle rather than a protocol limit: a size
         // outside this range is not a usable window for a desktop.
-        return w < 200 || h < 200 || w > 16384 || h > 16384 ? null : new int[]{w, h};
+        return size[0] < 200 || size[1] < 200 || size[0] > 16384 || size[1] > 16384
+                ? null : size;
     }
 }

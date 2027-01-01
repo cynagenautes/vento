@@ -275,6 +275,7 @@
     <string name="panel_sound_mute">Mute audio</string>
     <string name="panel_desktop_size_value">%1$d × %2$d</string>
     <string name="panel_desktop_size_device">%1$d × %2$d (this phone)</string>
+    <string name="panel_desktop_size_device_clear">%1$d × %2$d (avoid rounded corners)</string>
 
     <!-- The screenshot button's tooltip and content description. It shares the
          whole desktop at the far end's size, not the part shown on this phone. -->

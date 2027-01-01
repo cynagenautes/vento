@@ -30,8 +30,19 @@ import java.util.Arrays;
  * <p>It can also be given <em>pan margins</em> ({@link #setPanMargins}), which
  * are the other direction: room to slide the desktop past its own edges, so
  * that an edge can be brought out from under the shape of the window itself.
+ * Where it has been told what that shape is ({@link #setEdges}) and the whole
+ * desktop fits clear of it, the desktop is put there and does not slide.
  */
 public final class Viewport {
+
+    /**
+     * How much bigger the fit scale may be than a whole number and that number
+     * still be allowed: 1:1 in a window a little larger than the desktop, which
+     * is sharp and has a border, rather than a slight enlargement, which has
+     * neither. About what the bars, the cutout and the corners take from a
+     * window together.
+     */
+    private static final float WHOLE_SLACK = 1.15f;
 
     private final float density;
 
@@ -39,6 +50,8 @@ public final class Viewport {
     private int viewW, viewH;
     private int insetL, insetT, insetR, insetB;
     private int marginL, marginT, marginR, marginB;
+    // Left, top, right, bottom; null until somebody says (setEdges).
+    private int[] edgeBars, edgeCorners;
 
     private float scale = 1.0f;
     private float originX, originY;
@@ -116,6 +129,29 @@ public final class Viewport {
         // allows, and nothing else here rewrites the origin, so re-centring on
         // the focus (as everything else that changes the shape of the window
         // does) brings it back.
+        centreOn(focusX, focusY);
+    }
+
+    /**
+     * What is over the edges of the window, as left, top, right, bottom: the
+     * {@code bars}, which cover a strip right along an edge (a cutout counts
+     * as one), and the {@code corners}, the larger radius of the two rounded
+     * corners at each edge.
+     *
+     * <p>Neither shrinks anything, as an inset does; they say where the whole
+     * desktop can be seen. A desktop that fits there is put there, as near the
+     * middle of the window as that allows, and stays: there is nothing to slide
+     * it for, so the pan margins do not apply to it. The corners are apart from
+     * the bars because being clear of them on one axis is enough: a picture
+     * that starts a radius in from the sides is nowhere under an arc, whatever
+     * its height.
+     */
+    public void setEdges(int[] bars, int[] corners) {
+        if (Arrays.equals(bars, edgeBars) && Arrays.equals(corners, edgeCorners)) {
+            return;
+        }
+        edgeBars = bars.clone();
+        edgeCorners = corners.clone();
         centreOn(focusX, focusY);
     }
 
@@ -234,6 +270,16 @@ public final class Viewport {
         return Math.min((float) contentWidth() / fbW, (float) contentHeight() / fbH);
     }
 
+    /**
+     * The smallest scale allowed: {@link #minScale}, or the whole number just
+     * below it where the desktop nearly fills the window at that.
+     */
+    public float lowestScale() {
+        final float fit = minScale();
+        final float whole = (float) Math.floor(fit);
+        return whole >= 1.0f && fit <= whole * WHOLE_SLACK ? whole : fit;
+    }
+
     /** Fill-the-window scale: the other axis' fit, so the desktop overflows on one. */
     public float fillScale() {
         if (contentWidth() == 0 || contentHeight() == 0) {
@@ -247,19 +293,42 @@ public final class Viewport {
         return 2.0f * (float) Math.floor(density);
     }
 
-    /** Quantise to 1/128, snap to a "nice" desktop width, clamp to the limits. */
+    /**
+     * Quantise to 1/128, snap to a "nice" desktop width, clamp to the limits.
+     *
+     * <p>A whole scale comes before the two fits, which is not the original's
+     * order. There the last candidate tried wins, so a desktop a status bar
+     * shorter than its window could not be shown at 1:1 at all: fit-height is
+     * 3% above it, and 1:1 snapped to that, blurred and overflowing the width.
+     * A fit that is <em>below</em> the whole scale keeps its own place, where
+     * it is the nearer of the two, since it is how the last few rows of a
+     * desktop slightly larger than the window are brought on screen.
+     */
     public float snapScale(float s) {
         float q = ((int) (s * 128.0f)) / 128.0f;
         final float w = fbW * q;
         final int steps = (int) Math.floor(density);
+        float whole = 0;
         for (int k = 1; k <= steps; k++) {
-            q = snapTo(q, w, fbW * k);
+            whole = snapTo(whole, w, fbW * k);
+        }
+        if (whole > 0) {
+            q = whole;
         }
         if (contentWidth() > 0 && contentHeight() > 0) {
-            q = snapTo(q, w, contentWidth());                       // fit width
-            q = snapTo(q, w, fbW * ((float) contentHeight() / fbH)); // fit height
+            final float[] fits = {
+                    contentWidth(),                          // fit width
+                    fbW * ((float) contentHeight() / fbH),   // fit height
+            };
+            for (float fit : fits) {
+                final float f = snapTo(0, w, fit);
+                if (f > 0 && (whole == 0
+                        || f < whole && Math.abs(w - fit) < Math.abs(w - fbW * q))) {
+                    q = f;
+                }
+            }
         }
-        return clamp(q, minScale(), maxScale());
+        return clamp(q, lowestScale(), maxScale());
     }
 
     private float snapTo(float q, float w, float candidateW) {
@@ -293,8 +362,14 @@ public final class Viewport {
         final float dw = fbW * s;
         final float dh = fbH * s;
 
-        originX = clampAxis(ox, insetL, cw, dw, (viewW - dw) / 2.0f, marginL, marginR);
-        originY = clampAxis(oy, insetT, ch, dh, (viewH - dh) / 2.0f, marginT, marginB);
+        // Where the whole of it can be seen it has one place, whatever the focus.
+        final boolean clearX = clear(0, dw, true), clearY = clear(1, dh, true);
+        final boolean seenX = clearX || clearY && clear(0, dw, false);
+        final boolean seenY = clearY || clearX && clear(1, dh, false);
+        originX = seenX ? rest(0, dw, clearX)
+                : clampAxis(ox, insetL, cw, dw, rest(0, dw, false), marginL, marginR);
+        originY = seenY ? rest(1, dh, clearY)
+                : clampAxis(oy, insetT, ch, dh, rest(1, dh, false), marginT, marginB);
 
         // The original stores the viewport centre back as the scale focus.
         focusX = toDesktopX(centreScreenX());
@@ -303,6 +378,46 @@ public final class Viewport {
         if (scaleChanged) {
             selectNearestLadderEntry(s);
         }
+    }
+
+    /**
+     * What covers one end of an axis ({@code side} as in {@link #setEdges}): the
+     * inset, the bars, and the corners if asked.
+     */
+    private int covered(int side, boolean corners) {
+        final int inset = switch (side) {
+            case 0 -> insetL;
+            case 1 -> insetT;
+            case 2 -> insetR;
+            default -> insetB;
+        };
+        final int bar = Math.max(inset, edgeBars == null ? 0 : edgeBars[side]);
+        return Math.max(bar, corners && edgeCorners != null ? edgeCorners[side] : 0);
+    }
+
+    /**
+     * Whether a desktop of this size fits an axis (0 across, 1 down) clear of
+     * what covers its ends. Never, until the edges are known. To half a pixel,
+     * since a scale that fits exactly is a float.
+     */
+    private boolean clear(int axis, float desktop, boolean corners) {
+        return edgeBars != null && desktop <= (axis == 0 ? viewW : viewH) + 0.5f
+                - covered(axis, corners) - covered(axis + 2, corners);
+    }
+
+    /**
+     * Where a desktop smaller than the window rests: the middle of the view,
+     * moved no further than it takes to be clear of what covers the ends, and
+     * the middle where it cannot be.
+     */
+    private float rest(int axis, float desktop, boolean corners) {
+        final int view = axis == 0 ? viewW : viewH;
+        final float centred = (view - desktop) / 2.0f;
+        if (!clear(axis, desktop, corners)) {
+            return centred;
+        }
+        final float lo = covered(axis, corners);
+        return clamp(centred, lo, Math.max(lo, view - covered(axis + 2, corners) - desktop));
     }
 
     /**
@@ -366,7 +481,8 @@ public final class Viewport {
 
     /**
      * The discrete scales the zoom buttons step through, ascending: the
-     * original's {@code 1.0 × 0.66ⁿ} down to fit, plus 1.5, 2.0, fit and fill.
+     * original's {@code 1.0 × 0.66ⁿ} down to fit, plus 1.5, 2.0, fit, fill and
+     * the lowest.
      *
      * <p>Two corrections to it. Each entry goes through {@link #snapScale}, so
      * stepping to an entry lands exactly on it and the index survives the round
@@ -465,6 +581,7 @@ public final class Viewport {
         raw[n++] = snapScale(1.5f);
         raw[n++] = snapScale(2.0f);
         raw[n++] = snapScale(fit);
+        raw[n++] = snapScale(lowestScale());
         raw[n++] = snapScale(fillScale());
         for (int i = 0; i + 1 < fitSizes.length; i += 2) {
             final int w = fitSizes[i], h = fitSizes[i + 1];

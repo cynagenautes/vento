@@ -31,6 +31,7 @@ import android.widget.Toast;
 
 import net.pgaskin.remotedesktop.backend.Backend;
 import net.pgaskin.remotedesktop.backend.Backends;
+import net.pgaskin.remotedesktop.backend.DesktopSizes;
 import net.pgaskin.remotedesktop.control.input.TapRegions;
 import net.pgaskin.remotedesktop.session.SessionView;
 
@@ -192,8 +193,9 @@ public final class SessionActivity extends Activity
         // is not part of a backend's schema, so `Options.forConnection` drops
         // it. A session from the command line reads it from the same --es
         // options as every other setting.
-        view.setFollowWindow(AppOptions.followWindow(
-                connection != null ? connection.options() : optionsFromIntent()));
+        final Map<String, String> own =
+                connection != null ? connection.options() : optionsFromIntent();
+        view.setFollowWindow(AppOptions.followWindow(own), DesktopSizes.clearOfCorners(own));
         // The setting, or --ez hud true for a session started from the command
         // line.
         view.setHudVisible(hudWanted());

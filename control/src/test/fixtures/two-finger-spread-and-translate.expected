@@ -551,7 +551,6 @@
 2822 zoomPanned 0.00,0.00
 2822 zoomChanged 0.9757
 2822 zoomPanned -0.50,-0.25
-2832 ptr 1280.0,743.5 -
 2937 zoomChanged 0.9798
 2937 zoomPanned -1.24,-0.50
 2937 zoomChanged 0.9798
@@ -1280,6 +1279,7 @@
 6345 zoomPanned 0.00,-0.25
 6345 zoomChanged 0.9667
 6345 zoomPanned -0.75,0.03
+6352 ptr 1280.0,743.5 -
 6365 zoomChanged 0.9644
 6365 zoomPanned 0.00,-0.50
 6365 zoomChanged 0.9611

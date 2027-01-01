@@ -28,6 +28,7 @@ import net.pgaskin.remotedesktop.backend.Monitor;
 import net.pgaskin.remotedesktop.session.WindowFollower;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -559,17 +560,23 @@ final class ConnectionPanel {
 
     /**
      * The choices: this phone's window first, since fitting it is the main
-     * use; then the desktop's current size, so the current state has its own
+     * use, and the same without its rounded corners where it has any; then the desktop's current size, so the current state has its own
      * entry; then common sizes, matching the RDP backends' list. Any other can be
      * typed.
      */
     private List<BackendOption.Choice> sizeChoices() {
         final List<BackendOption.Choice> choices = new ArrayList<>();
-        final int[] device = WindowFollower.deviceSize(activity);
+        final int[] device = WindowFollower.deviceSize(activity, false);
         if (device != null) {
             choices.add(new BackendOption.Choice(size(device[0], device[1]),
                     activity.getString(R.string.panel_desktop_size_device,
                             device[0], device[1])));
+        }
+        final int[] clear = WindowFollower.deviceSize(activity, true);
+        if (clear != null && !Arrays.equals(clear, device)) {
+            choices.add(new BackendOption.Choice(size(clear[0], clear[1]),
+                    activity.getString(R.string.panel_desktop_size_device_clear,
+                            clear[0], clear[1])));
         }
         final int[][] sizes = {
                 {session.backend().desktopWidth(), session.backend().desktopHeight()},

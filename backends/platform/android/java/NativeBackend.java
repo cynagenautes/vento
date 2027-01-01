@@ -104,7 +104,8 @@ public final class NativeBackend implements Backend {
          * @param options    key, value, key, value, with the catalog's defaults
          *                   filled in
          * @param screenWidth the window a session gets on this phone, or zero:
-         *                   what an RDP {@code DesktopSize=device} asks for
+         *                   what an RDP {@code DesktopSize=device} asks for,
+         *                   less the rounded corners for {@code device-clear}
          * @param lastWidth  the size this address's desktop was left at, or zero:
          *                   what an RDP {@code DesktopSize=remote} asks for
          * @param clientName what the far end lists this phone as
@@ -336,7 +337,8 @@ public final class NativeBackend implements Backend {
             flat[i++] = e.getKey();
             flat[i++] = e.getValue();
         }
-        final int[] screen = DesktopSizes.device(context);
+        final int[] screen = DesktopSizes.device(context,
+                DesktopSizes.clearOfCorners(options));
         final int[] last = hooks.lastDesktopSize();
         final long h = natives.create(this, tag, address, userName, password, flat,
                 screen == null ? 0 : screen[0], screen == null ? 0 : screen[1],

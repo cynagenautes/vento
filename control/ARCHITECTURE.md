@@ -238,6 +238,15 @@ zoom, no scroll. The click decision on release still happens by finger count.
   to it. The nice widths are integer pixel-doubling (`W × k` for
   `k = 1 … floor(density)`), fit-width, and fit-height.
 
+Ours differs in two ways, both so that 1:1 can be had. The original tries those
+widths in order and the last one in reach wins, so a desktop a status bar
+shorter than its window had no 1:1 at all: fit-height is 3% above it and took
+its place, blurred, and with the width overflowing by a strip that then panned.
+Here a whole scale comes first, and a fit keeps its own place only where it is
+*below* the whole one. And where the fit scale is itself up to 15% above a whole
+number, that number is the minimum instead: a small border rather than a slight
+enlargement.
+
 The zoom buttons step through a separate sorted ladder, rebuilt whenever the
 framebuffer or the window changes size:
 
@@ -680,9 +689,18 @@ size at which the desktop exactly fills its window — a float, and one the fit
 scale lands either side of by a fraction of a pixel, whereas whether an edge is
 under a rounded corner plainly is not that question.
 
+**A desktop that can all be seen does not slide.** The viewport is also told what
+is over the window's edges, the bars and cutout apart from the corner radii, and
+where the whole desktop fits clear of them it rests there, as near the middle as
+that allows, whatever the margins say: there is no edge to bring out. Being
+clear of the corners on one axis is enough, since a picture that starts a radius
+in from the sides is under no arc at any height; that is how the app's *avoid
+rounded corners* size keeps the full height. It falls back to the margins as
+soon as an axis does not fit, which a zoom or the keyboard brings about.
+
 The app sizes them from two settings, which are two reasons to want the same
 thing and are added rather than gated on each other, so either alone is a
-margin. One is what that side costs: the bars and cutout inset, or the larger
+margin, for a desktop that cannot all be seen where it is. One is what that side costs: the bars and cutout inset, or the larger
 radius of the two rounded corners on that side, whichever is bigger, less any
 inset that has already moved the picture clear. The other is a flat number of
 pixels on every side, about where an edge is comfortable rather than what is

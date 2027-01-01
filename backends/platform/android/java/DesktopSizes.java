@@ -7,11 +7,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Insets;
 import android.graphics.Rect;
+import android.view.RoundedCorner;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
 
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The size each machine's desktop turned out to be, so that connecting again
@@ -76,32 +78,85 @@ public final class DesktopSizes {
         }
     }
 
+    /** The option both RDP backends call the size they ask for. */
+    private static final String OPTION = "DesktopSize";
+    /** ... and its value for this phone's size less its rounded corners. */
+    private static final String CLEAR_OF_CORNERS = "device-clear";
+
+    /** Whether a connection's options ask for a desktop clear of the rounded corners. */
+    public static boolean clearOfCorners(Map<String, String> options) {
+        return CLEAR_OF_CORNERS.equals(options.get(OPTION));
+    }
+
     /**
-     * The window a session gets on this phone, in pixels (the screen less the
-     * status and navigation bars, in its current orientation), or null where
-     * there is no window manager to ask.
+     * The window a session gets on this phone ({@link #of}), or null where there
+     * is no window manager to ask.
      *
-     * <p>The bars are subtracted because the desktop is drawn in what is left of
-     * the window, so it is that rectangle, and not the panel, that makes a scale
-     * of 1 look like one pixel each. There is no activity here to ask (the
-     * session outlives every screen), so this is the display's own window, which
-     * differs from the session's only in a split screen. Whether a server will
-     * take the size is for the caller to check: the field is 16 bits, and a
-     * server handed something absurd refuses it.
+     * <p>There is no activity here to ask (the session outlives every screen),
+     * so this is the display's own window, which differs from the session's only
+     * in a split screen. Whether a server will take the size is for the caller
+     * to check: the field is 16 bits, and a server handed something absurd
+     * refuses it.
      */
-    public static int[] device(Context ctx) {
+    public static int[] device(Context ctx, boolean clearOfCorners) {
         final WindowManager wm = ctx.getSystemService(WindowManager.class);
-        if (wm == null) {
-            return null;
-        }
-        final WindowMetrics metrics = wm.getCurrentWindowMetrics();
-        // Ignoring visibility: a bar hidden at this instant is one the session
-        // will show again, and a desktop that changed size for it would be
-        // worse than one that is a few pixels short.
-        final Insets bars = metrics.getWindowInsets().getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+        return wm == null ? null : of(wm.getCurrentWindowMetrics(), clearOfCorners);
+    }
+
+    /**
+     * The part of a window a desktop is drawn in, in pixels: the window less the
+     * status and navigation bars and the display cutout, in its current
+     * orientation, so that a scale of 1 looks like one pixel each.
+     *
+     * @param clearOfCorners also less the rounded corners, at the two ends of
+     *                       the longer side alone: a picture that starts a
+     *                       radius in from them is clear of all four arcs, and
+     *                       that is the side with the most to spare
+     */
+    public static int[] of(WindowMetrics metrics, boolean clearOfCorners) {
+        final WindowInsets insets = metrics.getWindowInsets();
         final Rect bounds = metrics.getBounds();
-        return new int[]{bounds.width() - bars.left - bars.right,
-                bounds.height() - bars.top - bars.bottom};
+        final int[] edges = bars(insets);
+        if (clearOfCorners) {
+            final int[] corners = corners(insets);
+            for (int i = bounds.width() >= bounds.height() ? 0 : 1; i < 4; i += 2) {
+                edges[i] = Math.max(edges[i], corners[i]);
+            }
+        }
+        return new int[]{bounds.width() - edges[0] - edges[2],
+                bounds.height() - edges[1] - edges[3]};
+    }
+
+    /**
+     * The system bars and the display cutout, as left, top, right, bottom.
+     *
+     * <p>Ignoring visibility: a bar hidden at this instant is one the session
+     * will show again, and a desktop that changed size or moved for it would be
+     * worse than one that is a few pixels short.
+     */
+    public static int[] bars(WindowInsets insets) {
+        final Insets bars = insets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+        return new int[]{bars.left, bars.top, bars.right, bars.bottom};
+    }
+
+    /**
+     * The rounded corners, as the larger radius of the two at the left, top,
+     * right and bottom, since a picture that far in from the edge clears the
+     * arc at both ends. Zero for a corner this window does not have (a square
+     * display, or a split screen half that does not reach it).
+     */
+    public static int[] corners(WindowInsets insets) {
+        final int tl = radius(insets, RoundedCorner.POSITION_TOP_LEFT);
+        final int tr = radius(insets, RoundedCorner.POSITION_TOP_RIGHT);
+        final int br = radius(insets, RoundedCorner.POSITION_BOTTOM_RIGHT);
+        final int bl = radius(insets, RoundedCorner.POSITION_BOTTOM_LEFT);
+        return new int[]{Math.max(tl, bl), Math.max(tl, tr),
+                Math.max(tr, br), Math.max(bl, br)};
+    }
+
+    private static int radius(WindowInsets insets, int position) {
+        final RoundedCorner corner = insets.getRoundedCorner(position);
+        return corner == null ? 0 : corner.getRadius();
     }
 }
